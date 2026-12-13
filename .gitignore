@@ -37,3 +37,6 @@ home/.agents/skills/.trash/
 
 #cloudflared config
 config/.cloudflared/*.yml
+
+# local reports
+/reports/
