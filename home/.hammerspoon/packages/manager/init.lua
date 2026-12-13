@@ -28,6 +28,21 @@ return function(config)
 			secrets = {},
 		},
 		{
+			id = "tiling",
+			name = "Tiling",
+			description = "Halves or full on the big screen, always full on the laptop.",
+			defaultEnabled = true,
+			entryPath = PACKAGES_DIR .. "/tiling/init.lua",
+			hotkeys = {
+				{ action = "full", description = "Make Window Full", default = "Ctrl+Option+Return" },
+				{ action = "left", description = "Big Screen Left Half", default = "Ctrl+Option+Left" },
+				{ action = "right", description = "Big Screen Right Half", default = "Ctrl+Option+Right" },
+				{ action = "up", description = "Move Window to Big Screen", default = "Ctrl+Option+Up" },
+				{ action = "down", description = "Move Window to Laptop", default = "Ctrl+Option+Down" },
+			},
+			secrets = {},
+		},
+		{
 			id = "screenshotcopy",
 			name = "Screenshot Copy",
 			description = "Copies newly saved native macOS screenshots to the clipboard.",

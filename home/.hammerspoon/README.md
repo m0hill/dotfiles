@@ -2,9 +2,10 @@
 
 This repo now acts as a plain `~/.hammerspoon` config.
 
-There is one local menubar controller and local modules for launcher, screenshots, port monitoring, local scripts, speech, overlays, and Spotify controls:
+There is one local menubar controller and local modules for launcher, window tiling, screenshots, port monitoring, local scripts, speech, overlays, and Spotify controls:
 
 - `packages/launcher/`
+- `packages/tiling/`
 - `packages/screenshotcopy/`
 - `packages/ports/`
 - `packages/scripts/`
@@ -66,6 +67,13 @@ The controller menu always shows all local modules.
 
 - `Cmd+Space` opens the app/file/clipboard command palette
 - `Cmd+Shift+V` opens clipboard history
+
+### Tiling
+
+- `Ctrl+Option+Left/Right` puts a window in the big screen's left/right half
+- `Ctrl+Option+Return` makes it full; `Ctrl+Option+Up/Down` moves it between the big screen and the laptop
+- windows on the laptop are always kept full
+- see `packages/tiling/README.md` for the full contract
 
 ### Screenshot Copy
 
