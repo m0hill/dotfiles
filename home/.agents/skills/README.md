@@ -12,7 +12,7 @@ Reviewed all 24 attributed Matt Pocock skills and the existing local `pr` skill 
 - Added horizontal rules between grilling questions.
 - Removed the router's stale automatic post-mortem handoff; architecture exploration remains a human choice.
 - Kept the local `pr` / `explain-work` composition, adding the upstream domain-language guidance.
-- Kept `ask-matt` scoped to installed workflows; added user-invoked `retro`, but did not install `implement-spec`. The removed `resolving-merge-conflicts` skill was not installed. Other release fixes were already present or superseded by local adaptations.
+- Kept `ask-matt` scoped to installed workflows; added user-invoked `retrospective`, but did not install `implement-spec`. The removed `resolving-merge-conflicts` skill was not installed. Other release fixes were already present or superseded by local adaptations.
 
 For repositories using the old domain-doc convention, rename `CONTEXT.md` to `GLOSSARY.md` and `CONTEXT-MAP.md` to `GLOSSARY-MAP.md`, then update repository pointers. This update does not migrate other repositories.
 
@@ -27,6 +27,8 @@ For repositories using the old domain-doc convention, rename `CONTEXT.md` to `GL
 | `prototype` | [`engineering/prototype`](https://github.com/mattpocock/skills/blob/885e2ca4d842d139e9aef4e48d366c63cb1b8013/skills/engineering/prototype/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/engineering/prototype/SKILL.md) | Integrates outcomes with implementation issues and Feature Contracts. |
 | `quality-code` | [Dillon Mulroy's `coding-standards`](https://github.com/dmmulroy/.dotfiles/blob/be8575f901b85100251080c1707e3f3c2966dcc9/home/.agents/skills/coding-standards/SKILL.md) | [`main`](https://github.com/dmmulroy/.dotfiles/blob/main/home/.agents/skills/coding-standards/SKILL.md) | Omits the `better-result` preference and retains local TypeScript edge-case guidance. |
 | `research` | [`engineering/research`](https://github.com/mattpocock/skills/blob/885e2ca4d842d139e9aef4e48d366c63cb1b8013/skills/engineering/research/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/engineering/research/SKILL.md) | Uses background delegation when available and direct research otherwise. |
+| `retrospective` | [`engineering/retro`](https://github.com/mattpocock/skills/blob/24fe0ef7737efae15c87225755e9f6f5965e4888/skills/engineering/retro/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/engineering/retro/SKILL.md) | User-invoked retrospective with guidance on deterministic checks and review standards. |
+| `socratic-tutor` | [Jane Street's `socratic-tutor`](https://github.com/janestreet/agent_skills/blob/45a7e47ad18b692e0df94df5619bc38b482f3d51/socratic-tutor/SKILL.md) | [`master`](https://github.com/janestreet/agent_skills/blob/master/socratic-tutor/SKILL.md) | Requires explicit invocation in Claude Code and Codex. |
 | `tdd` | [`engineering/tdd`](https://github.com/mattpocock/skills/blob/885e2ca4d842d139e9aef4e48d366c63cb1b8013/skills/engineering/tdd/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/engineering/tdd/SKILL.md) | Delegates test quality to `meaningful-tests`, chooses routine seams autonomously, and includes refactoring in the loop. |
 | `wizard` | [`engineering/wizard`](https://github.com/mattpocock/skills/blob/885e2ca4d842d139e9aef4e48d366c63cb1b8013/skills/engineering/wizard/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/engineering/wizard/SKILL.md) | Matches upstream. |
 | `writing-for-agents` | [`productivity/writing-for-agents`](https://github.com/mattpocock/skills/blob/885e2ca4d842d139e9aef4e48d366c63cb1b8013/skills/productivity/writing-for-agents/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/productivity/writing-for-agents/SKILL.md) | Replaces `writing-great-skills`; Codex metadata follows the changelog's model-invoked intent. |
@@ -44,10 +46,10 @@ Model-invoked skills may be selected autonomously and may be composed by other s
 | `domain-modeling` | `handoff` |
 | `explain-work` | `improve-codebase-architecture` |
 | `grilling` | `ponytail` |
-| `justify-complexity` | `ui-design-guidelines` |
-| `meaningful-tests` | `untangle-codebase` |
-| `pr` | |
-| `prototype` | |
+| `justify-complexity` | `retrospective` |
+| `meaningful-tests` | `socratic-tutor` |
+| `pr` | `ui-design-guidelines` |
+| `prototype` | `untangle-codebase` |
 | `quality-code` | |
 | `quality-python-code` | |
 | `research` | |
@@ -74,11 +76,12 @@ flowchart TD
   architecture --> domain[domain-modeling]
 
   pr[pr] --> explain[explain-work]
+  retrospective[retrospective] --> writing[writing-for-agents]
 
   classDef user fill:#3b2f50,stroke:#b69cff,color:#fff;
   classDef model fill:#173f3a,stroke:#69d3bd,color:#fff;
-  class architecture user;
-  class tdd,tests,complexity,diagnose,design,grilling,domain,pr,explain model;
+  class architecture,retrospective user;
+  class tdd,tests,complexity,diagnose,design,grilling,domain,pr,explain,writing model;
 ```
 
 ### Relationship details
@@ -90,6 +93,7 @@ flowchart TD
 | `meaningful-tests` | Owns test selection and evidence; consults `justify-complexity` for production abstractions introduced for testing. |
 | `diagnosing-bugs` | Uses `meaningful-tests` guidance for the regression test that proves a fix. |
 | `pr` | Composes `explain-work` for the change explanation. |
+| `retrospective` | Uses `writing-for-agents` when proposing changes to the agent's environment. |
 
 ## Independent skills
 
@@ -111,6 +115,7 @@ Here, **independent** means the skill does not invoke, require, or hand off to a
 - `quality-python-code`
 - `research`
 - `rex`
+- `socratic-tutor`
 - `ui-design-guidelines`
 - `untangle-codebase`
 - `wizard`
