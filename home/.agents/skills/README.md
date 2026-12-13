@@ -52,7 +52,6 @@ Model-invoked skills may be selected autonomously and may be composed by other s
 | `quality-python-code` | |
 | `research` | |
 | `rex` | |
-| `rex-agent-threads` | |
 | `tdd` | |
 | `wizard` | |
 | `writing-for-agents` | |
@@ -75,12 +74,11 @@ flowchart TD
   architecture --> domain[domain-modeling]
 
   pr[pr] --> explain[explain-work]
-  threads[rex-agent-threads] --> rex[rex]
 
   classDef user fill:#3b2f50,stroke:#b69cff,color:#fff;
   classDef model fill:#173f3a,stroke:#69d3bd,color:#fff;
   class architecture user;
-  class tdd,tests,complexity,diagnose,design,grilling,domain,pr,explain,threads,rex model;
+  class tdd,tests,complexity,diagnose,design,grilling,domain,pr,explain model;
 ```
 
 ### Relationship details
@@ -92,7 +90,6 @@ flowchart TD
 | `meaningful-tests` | Owns test selection and evidence; consults `justify-complexity` for production abstractions introduced for testing. |
 | `diagnosing-bugs` | Uses `meaningful-tests` guidance for the regression test that proves a fix. |
 | `pr` | Composes `explain-work` for the change explanation. |
-| `rex-agent-threads` | Builds on `rex` for sessions and panes. |
 
 ## Independent skills
 

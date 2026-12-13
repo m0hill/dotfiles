@@ -10,9 +10,7 @@
     "sessionUrl": false
   },
   "permissions": {
-    "allow": [
-      "Bash(threadctl *)"
-    ],
+    "allow": [],
     "deny": [
       "EnterPlanMode",
       "ExitPlanMode",
