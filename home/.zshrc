@@ -31,7 +31,11 @@ plugins=(
 )
 source "$ZSH/oh-my-zsh.sh"
 
-command -v mise >/dev/null && eval "$(mise activate zsh)"
+# Apps such as T3 Code capture this shell's PATH once, outside any project, so give them shims,
+# which pick each folder's version; a real terminal gets full activation.
+if command -v mise >/dev/null; then
+  if [[ -t 1 ]]; then eval "$(mise activate zsh)"; else eval "$(mise activate zsh --shims)"; fi
+fi
 command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
 command -v atuin >/dev/null && eval "$(atuin init zsh)"
 command -v starship >/dev/null && eval "$(starship init zsh)"
