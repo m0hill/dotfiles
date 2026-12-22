@@ -29,6 +29,8 @@ plugins=(
   zsh-autosuggestions
   zsh-syntax-highlighting
 )
+# Remind instead of prompting: the prompt swallows commands typed into new terminals.
+zstyle ':omz:update' mode reminder
 source "$ZSH/oh-my-zsh.sh"
 
 # Apps such as T3 Code capture this shell's PATH once, outside any project, so give them shims,
