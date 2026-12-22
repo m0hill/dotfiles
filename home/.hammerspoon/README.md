@@ -2,10 +2,11 @@
 
 This repo now acts as a plain `~/.hammerspoon` config.
 
-There is one local menubar controller and local modules for launcher, window tiling, screenshots, port monitoring, local scripts, speech, overlays, and Spotify controls:
+There is one local menubar controller and local modules for launcher, window tiling, input switching, screenshots, port monitoring, local scripts, speech, overlays, and Spotify controls:
 
 - `packages/launcher/`
 - `packages/tiling/`
+- `packages/inputswitch/`
 - `packages/screenshotcopy/`
 - `packages/ports/`
 - `packages/scripts/`
@@ -87,6 +88,12 @@ The controller menu always shows all local modules.
 - use **Add Script…** to add other local scripts
 - each script has run, cancel, last-result, reveal, and remove actions
 - see `packages/scripts/README.md` for execution behavior and settings
+
+### Input Switch
+
+- tap `Globe` to toggle English (ABC) / Japanese Katakana instantly
+- shows a colored HUD on every switch, and a warning when the switch did not take effect
+- requires macOS's own Globe action set to **Do Nothing**; see `packages/inputswitch/README.md`
 
 ### Ports
 

@@ -88,6 +88,15 @@ return function(config)
 			secrets = {},
 		},
 		{
+			id = "inputswitch",
+			name = "Input Switch",
+			description = "Tap Globe to toggle English/Japanese instantly, with a HUD.",
+			defaultEnabled = true,
+			entryPath = PACKAGES_DIR .. "/inputswitch/init.lua",
+			hotkeys = {},
+			secrets = {},
+		},
+		{
 			id = "nothingear",
 			name = "Nothing Ear",
 			description = "Control Nothing Ear ANC, EQ, bass, and battery over BLE.",
