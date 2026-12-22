@@ -39,3 +39,11 @@ fi
 command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
 command -v atuin >/dev/null && eval "$(atuin init zsh)"
 command -v starship >/dev/null && eval "$(starship init zsh)"
+
+# Homebrew Google Cloud CLI and optional SDK components.
+if (( $+commands[brew] )); then
+  gcloud_sdk="${HOMEBREW_PREFIX:-${commands[brew]:h:h}}/share/google-cloud-sdk"
+  [[ -d "$gcloud_sdk/bin" ]] && path=("$gcloud_sdk/bin" "${(@)path:#$gcloud_sdk/bin}")
+  [[ -f "$gcloud_sdk/completion.zsh.inc" ]] && source "$gcloud_sdk/completion.zsh.inc"
+  unset gcloud_sdk
+fi
