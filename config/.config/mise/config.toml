@@ -1,6 +1,6 @@
 [tools]
 pnpm = "latest"
-node = "lts"
-python = "latest"
+node = "22.23.4"
+python = "3.11.14"
 bun = "latest"
 cloudflared = "2026.7.2"
