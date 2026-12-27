@@ -5,20 +5,23 @@ This is a live, symlinked config: edits in `src/` are compiled and take effect a
 
 ## Modules
 
-- A module exports a `ModuleDefinition` (`src/types.ts`) and is listed in `src/main.ts`. `create()` has no side effects; `start()` creates
-  things and `stop()` releases all of them. Hammerspoon keeps started objects alive without a reference, so anything missed keeps running.
-- After an `await`, check that the module is still running and the result is still wanted.
-- Save settings through `context`. Declare hotkeys in the definition so they can be changed from the menu.
+- A module exports a `ModuleDefinition` (`src/types.ts`) and is listed in `src/main.ts`. `start(context)` runs each time it is turned on
+  and returns what it shows in the menu, if anything. `src/app/module.ts` turns a definition into something that starts and stops itself.
+- Hammerspoon keeps started objects alive without a reference, so give everything `start()` creates to the context's lifetime
+  (`src/lib/lifetime.ts`): `timer()`, `listen()`, `watchEvents()`, or `onEnd()` for anything else. There is no `stop()`.
+- After an `await`, check `context.isActive()` and that the result is still wanted.
+- Save settings through `context.setting(key, fallback)`. Bind keys with `context.shortcut(spec, action)`, so they can be changed from the menu.
+- In the launcher, a source of results gives items whose rows say what they do (`launcher/item.ts`). The launcher only ranks and shows them.
 - Use `src/lib/hud.ts` for immediate feedback and `src/lib/notify.ts` for results that arrive later.
 - `menu()` only builds the menu. Fetch fresh data in `prepareMenu()`.
-- Import with the `.ts` extension, so Node can run the tests without a build.
+- Import with the `.ts` extension.
 - Consume a key only when acting on it, and consume its release too.
 - Keep parsing, ranking and protocols in files that don't use `hs`, with tests in `tests/`.
 
 ## API and checks
 
 - The API reference is `/Applications/Hammerspoon 2.app/Contents/Resources/hammerspoon.d.ts`; `tsconfig.json` type-checks against it.
-- Run the tests and type check in README.md, then reload.
-- `hs2` runs its input one line at a time. For more than a line, `require()` a JavaScript file by absolute path. The controller is
-  `automations`, for example `automations.module("launcher")`.
+- Run the checks in README.md, then reload. Bun does all of them; don't add Prettier, ESLint, TypeScript or a test runner.
+- `hs2` runs its input one line at a time. For more than a line, `require()` a JavaScript file by absolute path. The modules
+  are in `automations.modules`, and `automations.buildMenu()` gives the menu, whose items can be run with `fn()`.
 - Don't change the real clipboard, run the user's scripts or change Spotify's volume just to test.

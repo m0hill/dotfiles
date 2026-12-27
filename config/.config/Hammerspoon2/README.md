@@ -5,7 +5,7 @@ controlled from the wand icon in the menu bar: turn modules on and off, change s
 
 ## Setup
 
-1. `brew bundle` installs Hammerspoon 2, and mise installs Bun, which compiles the config. File search also needs `fd`, and dictation needs `sox`.
+1. `brew bundle` installs Hammerspoon 2, and mise installs Bun, which compiles, checks, formats and tests the config. File search also needs `fd`, and dictation needs `sox`.
 2. Stow the `config` package, then open Hammerspoon 2.
 3. Grant Accessibility access. Modules that need it start as soon as it is granted.
 4. macOS asks for Notifications, Bluetooth, Microphone and control of Spotify when they are first used.
@@ -34,19 +34,23 @@ Clipboard history leaves out password managers and anything an app marks as priv
 
 - `init.js` is what Hammerspoon loads. It compiles `src/` into `build/main.js` with Bun, then runs that.
 - `src/main.ts` lists the modules, in menu order.
-- `src/modules/launcher/emoji.ts` has a list for adding your own search words. `node tools/update-emoji.ts` rebuilds the emoji data, which comes from
+- `src/modules/launcher/emoji/search.ts` has a list for adding your own search words. `bun tools/update-emoji.ts` rebuilds the emoji data, which comes from
   [emojibase](https://emojibase.dev) and [emojilib](https://github.com/muan/emojilib) (MIT).
-- `src/lib/` holds what they share: the controller, the HUD, notifications, shortcuts and files.
+- `src/app/` is what every module gets: turning it on and off, shortcuts, saved settings, and its place in the menu.
+- `src/lib/` holds what modules share, such as lifetimes, the HUD, notifications and files.
 - `~/.local/state/hammerspoon2/` holds settings and clipboard history. It is private, and outside this repository on purpose.
 
 ## Development
 
 Edit a file and reload; there is no separate compile step. If the source has a syntax error, the last version that compiled keeps
-running and an alert says so. Bun doesn't check types, so run the checks too:
+running and an alert says so. Compiling doesn't check types, so run the checks too. They all come with
+Bun; `bun install` only adds its types, for `tests/` and `tools/`. `bunfig.toml` holds the lint and format settings:
 
 ```sh
-node --test 'tests/*.test.ts'
-bunx -p typescript tsc -p tsconfig.json
-bunx prettier --check .
+bun install
+bun fmt
+bun lint
+bun check
+bun test
 echo 'hs.reload()' | hs2
 ```

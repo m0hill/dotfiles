@@ -1,0 +1,13 @@
+[fmt]
+useTabs = true
+printWidth = 130
+ignorePatterns = ["*.md", "/src/modules/launcher/emoji/data.json"]
+
+[lint]
+maxWarnings = 0
+
+[lint.globals]
+hs = "readonly"
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "off" # Hammerspoon's own types use it for events and JSON

@@ -18,9 +18,8 @@ config/.config/Hammerspoon2/src/modules/stt/helper/.swiftpm/
 
 # compiled Hammerspoon config
 config/.config/Hammerspoon2/build/
-# templates Hammerspoon 2 adds on first launch
+# template Hammerspoon 2 adds on first launch
 config/.config/Hammerspoon2/bundle.js
-config/.config/Hammerspoon2/package.json
 
 # pi local project artifacts
 /.pi/
