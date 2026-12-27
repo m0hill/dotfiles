@@ -1,4 +1,4 @@
-// Finds apps, files and clipboard history from one search field.
+// Finds apps, files, clipboard history and emoji from one search field.
 
 import type { ModuleDefinition } from "../../types.ts";
 import { abbreviate } from "../../lib/files.ts";
@@ -6,20 +6,25 @@ import { hud } from "../../lib/hud.ts";
 import { notifyError } from "../../lib/notify.ts";
 import { createApps } from "./apps.ts";
 import { createClipboard, imagePath, type Clip } from "./clipboard.ts";
+import { searchEmoji, type Emoji, type EmojiUsage } from "./emoji.ts";
 import { createFileSearch } from "./filesearch.ts";
 import { createPreview } from "./preview.ts";
 import { rank } from "./rank.ts";
 import { createThumbnails } from "./thumbnails.ts";
 
-export type Mode = "all" | "clipboard";
+export type Mode = "all" | "clipboard" | "emoji";
 export type Row = HSChooserChoice & {
-	kind: "app" | "file" | "clip" | "empty";
+	kind: "app" | "file" | "clip" | "emoji" | "command" | "empty";
 	id: string;
 };
 
 const MAX_APPS = 12;
 const MAX_CLIPS = 30;
 const MAX_FILES = 20;
+const MAX_EMOJI = 40;
+const MAX_EMOJI_USAGE = 200;
+const EMOJI_ICON_SIZE = 32;
+const EMOJI_WARM_UP_SECONDS = 2;
 const CHOOSER_WIDTH = 640;
 const PREVIEW_WIDTH = 440;
 const PREVIEW_HEIGHT = 525;
@@ -27,6 +32,12 @@ const PREVIEW_GAP = 10;
 const MAX_ROW_TEXT = 120;
 // The app underneath has to get keyboard focus back before it can take ⌘V.
 const PASTE_DELAY_SECONDS = 0.08;
+
+const PLACEHOLDERS: Record<Mode, string> = {
+	all: "Search apps, files and clipboard",
+	clipboard: "Search clipboard history",
+	emoji: "Search emoji by name or meaning",
+};
 
 function age(timestamp: number) {
 	const seconds = Math.max(0, Date.now() / 1000 - timestamp);
@@ -48,7 +59,7 @@ export default {
 	id: "launcher",
 	name: "Launcher",
 	symbol: "magnifyingglass",
-	description: "Finds apps, files and clipboard history",
+	description: "Finds apps, files, clipboard history and emoji",
 	enabledByDefault: true,
 	hotkeys: [
 		{
@@ -60,6 +71,11 @@ export default {
 			action: "clipboard",
 			title: "Clipboard History",
 			default: { mods: ["cmd", "shift"], key: "v" },
+		},
+		{
+			action: "emoji",
+			title: "Emoji",
+			default: { mods: ["ctrl", "cmd"], key: "space" },
 		},
 	],
 	create(context) {
@@ -75,6 +91,8 @@ export default {
 		const thumbnails = createThumbnails(refreshRows);
 		const preview = createPreview();
 		let chooser: HSChooser | null = null;
+		let emojiCanvas: HSCanvas | null = null;
+		let warmUpTimer: HSTimer | null = null;
 		let mode: Mode = "all";
 		let rows: Row[] = [];
 		const icons: Map<string, HSImage | null> = new Map();
@@ -122,7 +140,54 @@ export default {
 			image: icon(path, () => HSImage.iconForFile(path)),
 		});
 
+		const emojiUsage = (): EmojiUsage => context.get("emojiUsage", {});
+
+		/** Reuses one canvas, because creating one takes longer than drawing on it. */
+		function drawEmoji(emoji: string) {
+			const [w, h] = [EMOJI_ICON_SIZE, EMOJI_ICON_SIZE];
+			emojiCanvas ??= hs.canvas.create({ x: 0, y: 0, w, h });
+			emojiCanvas.replaceElements([
+				{ type: "text", text: emoji, textSize: w * 0.78, textAlignment: "center", frame: { x: 0, y: 0, w, h } },
+			]);
+			return emojiCanvas.imageFromCanvas();
+		}
+
+		const emojiRow = ({ emoji, name, words }: Emoji): Row => ({
+			kind: "emoji",
+			id: emoji,
+			text: name[0].toUpperCase() + name.slice(1),
+			subText: words.slice(0, 8).join(", "),
+			image: icon(emoji, () => drawEmoji(emoji)),
+		});
+
+		const EMOJI_COMMAND = { title: "Search Emoji", aliases: ["emoji", "emoticon", "smiley"] };
+
+		const commandRow = (): Row => ({
+			kind: "command",
+			id: "emoji",
+			text: EMOJI_COMMAND.title,
+			subText: "Or type : first",
+			image: icon("command:emoji", () => HSImage.fromSymbol("face.smiling")),
+			contextMenu: false,
+		});
+
+		/** What to look for among the emoji, or null when the query is for something else. */
+		function emojiQuery(query: string) {
+			if (mode === "emoji") return query;
+			return mode === "all" && query.startsWith(":") ? query.slice(1) : null;
+		}
+
+		const emptyRow = (text: string): Row => ({ kind: "empty", id: "empty", text, valid: false, contextMenu: false });
+
+		const emojiRows = (query: string) => searchEmoji(query, emojiUsage(), MAX_EMOJI).map(emojiRow);
+
 		function buildRows(query: string) {
+			const wanted = emojiQuery(query);
+			if (wanted !== null) {
+				rows = emojiRows(wanted);
+				if (rows.length === 0) rows = [emptyRow("No matching emoji")];
+				return rows;
+			}
 			const clips = clipboard.all().map((clip) => ({
 				title: `${clip.text} ${clip.source ?? ""}`,
 				hidden: clip.imageText,
@@ -131,16 +196,7 @@ export default {
 			if (mode === "clipboard") {
 				rows = rank(query, clips, clips.length).map(({ item }) => clipRow(item.clip));
 				if (rows.length === 0) {
-					const text = query.trim() ? "No matching clips" : "Clipboard history is empty";
-					rows = [
-						{
-							kind: "empty",
-							id: "empty",
-							text,
-							valid: false,
-							contextMenu: false,
-						},
-					];
+					rows = [emptyRow(query.trim() ? "No matching clips" : "Clipboard history is empty")];
 				}
 				return rows;
 			}
@@ -156,6 +212,9 @@ export default {
 					row: pathRow("file", item),
 				})),
 			].sort((a, b) => b.score - a.score);
+			// Not for scattered letters, which score less than this.
+			const [command] = query.trim().length > 1 ? rank(query, [EMOJI_COMMAND], 1) : [];
+			if (command?.score > 7000) appRows.push(commandRow());
 			rows = [...appRows, ...others.map(({ row }) => row)];
 			return rows;
 		}
@@ -182,10 +241,30 @@ export default {
 			hs.timer.doAfter(PASTE_DELAY_SECONDS, () => hs.eventtap.keyStroke(["cmd"], "v"));
 		}
 
+		/** Types the emoji rather than pasting it, so what is on the clipboard stays. */
+		function insertEmoji(emoji: string) {
+			const entries = Object.entries({
+				...emojiUsage(),
+				[emoji]: { count: (emojiUsage()[emoji]?.count ?? 0) + 1, lastUsed: Math.floor(Date.now() / 1000) },
+			});
+			entries.sort(([, a], [, b]) => b.lastUsed - a.lastUsed);
+			context.set("emojiUsage", Object.fromEntries(entries.slice(0, MAX_EMOJI_USAGE)));
+			hs.timer.doAfter(PASTE_DELAY_SECONDS, () => hs.eventtap.keyStrokes(emoji));
+		}
+
 		/** Return opens or pastes. With Option, it shows the file in Finder, or copies without pasting. */
 		function choose(row: HSChooserChoice | null) {
 			if (!row) return;
 			const alternate = hs.eventtap.currentModifiers().includes("alt");
+			if (row.kind === "command") {
+				hs.timer.doAfter(0, () => toggle("emoji")); // once this one has closed
+				return;
+			}
+			if (row.kind === "emoji") {
+				if (!alternate) insertEmoji(row.id);
+				else if (hs.pasteboard.writeString(row.id)) hud.success(`${row.id} copied`);
+				return;
+			}
 			if (row.kind === "clip") {
 				const clip = clipFor(row);
 				if (!clip) return;
@@ -203,7 +282,7 @@ export default {
 
 		function chooseFromMenu(row: HSChooserChoice, item: HSChooserMenuItem) {
 			const clip = row.kind === "clip" ? clipFor(row) : undefined;
-			const path = row.kind === "clip" ? clip && (imagePath(clip) ?? clip.paths?.[0]) : row.id;
+			const path = row.kind === "clip" ? clip && (imagePath(clip) ?? clip.paths?.[0]) : row.kind === "emoji" ? null : row.id;
 			if (item.action === "delete") {
 				if (clip) clipboard.remove(clip);
 				return;
@@ -211,9 +290,9 @@ export default {
 			chooser?.hide();
 			if (item.action === "reveal") {
 				if (path) revealPath(path);
-				else hud.warn("Text has no file to show");
+				else hud.warn("It has no file to show");
 			} else if (clip ? copyClip(clip) : hs.pasteboard.writeString(row.id)) {
-				hud.success(clip ? "Copied" : "Path copied");
+				hud.success(path && !clip ? "Path copied" : "Copied");
 			}
 		}
 
@@ -236,7 +315,7 @@ export default {
 			created.visibleRows = 9;
 			created.setChoices(buildRows);
 			created.onQueryChange = (query) => {
-				if (mode === "all") files.search(query);
+				if (mode === "all") files.search(query.startsWith(":") ? "" : query);
 			};
 			created.onSelect = choose;
 			created.onSelectionChange = (_row, item) => updatePreview(item);
@@ -258,19 +337,12 @@ export default {
 			clipboard.check();
 			apps.refresh();
 			chooser.query = "";
-			chooser.placeholder = mode === "all" ? "Search apps, files and clipboard" : "Search clipboard history";
-			chooser.contextMenu =
-				mode === "all"
-					? [
-							{ title: "Copy", action: "copy" },
-							{ title: "Show in Finder", action: "reveal" },
-						]
-					: [
-							{ title: "Copy", action: "copy" },
-							{ title: "Show in Finder", action: "reveal" },
-							{ type: "divider" },
-							{ title: "Delete from History", action: "delete" },
-						];
+			chooser.placeholder = PLACEHOLDERS[mode];
+			chooser.contextMenu = [
+				{ title: "Copy", action: "copy" },
+				...(mode === "emoji" ? [] : [{ title: "Show in Finder", action: "reveal" }]),
+				...(mode === "clipboard" ? [{ type: "divider" } as const, { title: "Delete from History", action: "delete" }] : []),
+			];
 
 			const screen = (hs.screen.main() ?? hs.screen.all()[0]).frame;
 			// Clipboard history always has a preview, so centre the two together.
@@ -284,6 +356,8 @@ export default {
 			start() {
 				clipboard.start();
 				loadThumbnails();
+				// Reads the emoji and draws the first ones, so that they open at once.
+				warmUpTimer = hs.timer.doAfter(EMOJI_WARM_UP_SECONDS, () => void emojiRows(""));
 				if (!files.available) context.log("fd is not installed, so files can't be searched");
 			},
 			stop() {
@@ -293,10 +367,14 @@ export default {
 				clipboard.stop();
 				thumbnails.stop();
 				preview.destroy();
+				warmUpTimer?.stop();
+				emojiCanvas?.destroy();
+				emojiCanvas = null;
 			},
 			menu: () => [
 				{ title: "Open Launcher", fn: () => toggle("all") },
 				{ title: "Clipboard History", fn: () => toggle("clipboard") },
+				{ title: "Emoji", fn: () => toggle("emoji") },
 				{ title: "-" },
 				{
 					title: "Clear Clipboard History…",
@@ -323,6 +401,7 @@ export default {
 			actions: {
 				open: () => toggle("all"),
 				clipboard: () => toggle("clipboard"),
+				emoji: () => toggle("emoji"),
 			},
 		};
 	},

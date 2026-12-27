@@ -17,6 +17,7 @@ controlled from the wand icon in the menu bar: turn modules on and off, change s
 | --- | --- | --- |
 | Launcher | Finds apps, files and clipboard history. Return opens or pastes; ⌥↩ shows in Finder, or copies only | ⌘Space |
 | Clipboard history | Part of Launcher. Keeps 200 clips with a preview; images are searchable by the text in them | ⇧⌘V |
+| Emoji | Part of Launcher. Finds emoji by meaning, such as “deploy” or “lol”, and types the one you pick. Also opens with `:` in the launcher. ⌥↩ copies | ⌃⌘Space |
 | Tiling | Halves or full on the big screen; windows on the laptop are always full | ⌃⌥ with ↩ ← → ↑ ↓ |
 | Input Switch | Switches between English and Japanese | Tap 🌐 |
 | Spotify Volume | Changes Spotify's own volume | ⌥ with a volume key |
@@ -33,6 +34,8 @@ Clipboard history leaves out password managers and anything an app marks as priv
 
 - `init.js` is what Hammerspoon loads. It compiles `src/` into `build/main.js` with Bun, then runs that.
 - `src/main.ts` lists the modules, in menu order.
+- `src/modules/launcher/emoji.ts` has a list for adding your own search words. `node tools/update-emoji.ts` rebuilds the emoji data, which comes from
+  [emojibase](https://emojibase.dev) and [emojilib](https://github.com/muan/emojilib) (MIT).
 - `src/lib/` holds what they share: the controller, the HUD, notifications, shortcuts and files.
 - `~/.local/state/hammerspoon2/` holds settings and clipboard history. It is private, and outside this repository on purpose.
 
