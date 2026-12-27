@@ -1,13 +1,9 @@
-// Rebuilds src/modules/launcher/emoji/data.json from two MIT-licensed lists of search words: emojibase-data and
-// emojilib. Run it with `bun tools/update-emoji.ts` when macOS gains new emoji, after raising NEWEST_VERSION.
-
 import * as v from "valibot"
 
 const EMOJIBASE = "https://cdn.jsdelivr.net/npm/emojibase-data@18.0.0/en/data.json"
 const EMOJILIB = "https://cdn.jsdelivr.net/npm/emojilib@4.0.3/dist/emoji-en-US.json"
-/** The newest Unicode emoji version that macOS can draw */
 const NEWEST_VERSION = 17
-const COMPONENTS = 2 // the group for skin tones and hair, which aren't used alone
+const COMPONENTS = 2
 
 const WordsSchema = v.array(v.string())
 const EntrySchema = v.object({
@@ -39,7 +35,6 @@ const rows = base
     const b = words(libWords.get(plain(emoji)) ?? [])
     a.delete(name)
     b.delete(name)
-    // Words both lists agree on describe the emoji best.
     const shared = [...a].filter((word) => b.has(word))
     const others = [...new Set([...a, ...b])].filter((word) => !shared.includes(word))
     return JSON.stringify([emoji, name, shared, others])

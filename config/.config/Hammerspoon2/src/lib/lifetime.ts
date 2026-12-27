@@ -1,9 +1,5 @@
-// Hammerspoon keeps timers, taps and listeners running without a reference to them. A lifetime owns them instead, and
-// releases them all when it ends.
-
 export type Lifetime = ReturnType<typeof createLifetime>
 
-/** A timer that is replaced each time it is set. */
 export type Timer = {
   after(seconds: number, action: () => void): void
   every(seconds: number, action: () => void): void
@@ -19,10 +15,6 @@ export function createLifetime() {
   const releases: Set<() => void> = new Set()
   let active = true
 
-  /**
-   * Runs `release` when the lifetime ends, or at once if it already has.
-   * @returns Releases it early
-   */
   function onEnd(release: () => void) {
     const once = () => {
       if (releases.delete(once)) release()
@@ -33,7 +25,6 @@ export function createLifetime() {
   }
 
   return {
-    /** False once it has ended. Check it after an `await`. */
     isActive: () => active,
     onEnd,
     timer(): Timer {
@@ -59,11 +50,6 @@ export function createLifetime() {
       emitter.on(event, listener)
       return onEnd(() => emitter.off(event, listener))
     },
-    /**
-     * @param types Names from `hs.eventtap.eventTypes`
-     * @param handler Returns `hs.eventtap.consume` to swallow the event, unless the tap only listens
-     * @returns Stops watching
-     */
     watchEvents(
       types: string[],
       handler: (event: HSEventTapEvent) => boolean | undefined,
@@ -75,7 +61,6 @@ export function createLifetime() {
       tap.start()
       return onEnd(() => hs.eventtap.removeWatcher(tap))
     },
-    /** Releases everything, newest first, even if one of them fails. */
     end() {
       active = false
       const errors: unknown[] = []

@@ -1,5 +1,3 @@
-// Runs scripts from the menu, one at a time.
-
 import * as v from "valibot"
 
 import type { ModuleDefinition } from "../types.ts"
@@ -8,7 +6,6 @@ import { hud } from "../lib/hud.ts"
 import { showInFinder } from "../lib/macos.ts"
 import { notify, notifyError } from "../lib/notify.ts"
 
-// Hammerspoon starts with macOS's minimal PATH, so include the usual tool locations.
 const PATH = [`${HOME}/.local/share/mise/shims`, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(":")
 
 const ScriptSchema = v.object({ name: v.string(), path: v.string() })
@@ -37,7 +34,6 @@ export default {
         return
       }
       let output = ""
-      // Shell scripts need not be executable. Others run through their own shebang.
       const args = [`PATH=${PATH}`, ...(path.endsWith(".sh") ? ["/bin/bash"] : []), path]
       const task = hs.task.create(
         "/usr/bin/env",

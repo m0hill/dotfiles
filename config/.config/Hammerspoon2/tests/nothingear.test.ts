@@ -7,7 +7,6 @@ const bytes = (hex: string) => new Uint8Array(hex.split(" ").map((byte) => Numbe
 const control = (id: string) => CONTROLS.find((candidate) => candidate.id === id)!
 const noise = control("noise")
 
-// These frames were exchanged with real earbuds.
 test("encodes commands with their checksum", () => {
   const transparency = noise.options.find(({ title }) => title === "Transparency")!
   expect(encode(noise.change, transparency.payload)).toStrictEqual(bytes("55 60 01 0f f0 03 00 01 01 07 00 fa 77"))

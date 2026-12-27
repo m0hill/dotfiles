@@ -1,5 +1,3 @@
-// The installed applications, most used first.
-
 import type { ModuleContext } from "../../types.ts"
 import { basename, expand } from "../../lib/files.ts"
 import { pathRow, type Icons, type Item } from "./item.ts"
@@ -33,7 +31,6 @@ export function createApps(context: ModuleContext, icons: Icons) {
   let sorted: App[] = []
 
   return {
-    /** Finds newly installed apps and puts the most used first. */
     refresh() {
       const apps: Map<string, App> = new Map()
       addApp(FINDER, apps)

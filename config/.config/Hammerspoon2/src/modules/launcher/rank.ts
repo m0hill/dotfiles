@@ -1,6 +1,3 @@
-// Search ranking. Kept free of `hs` so it can be tested outside Hammerspoon.
-
-/** `hidden` is matched like the title but always ranks below it, such as text found in an image. */
 export type Searchable = {
   title: string
   aliases?: string[]
@@ -9,7 +6,6 @@ export type Searchable = {
 
 const WORD_BREAK = /[\s\-./_]/
 
-/** Letters of the query found in order. Close together and early ones score higher. */
 function scoreFuzzy(query: string, text: string) {
   let matched = 0
   let score = 0
@@ -25,12 +21,6 @@ function scoreFuzzy(query: string, text: string) {
   return matched === query.length ? 4500 + score - text.length * 0.1 : null
 }
 
-/**
- * Exact matches first, then prefixes, starts of words, anywhere in the text, and scattered letters.
- * @param query Lowercase
- * @param text Lowercase
- * @returns null when the text doesn't match
- */
 function scoreText(query: string, text: string): number | null {
   const first = text.indexOf(query)
   if (first === 0) return (text.length === query.length ? 10000 : 9200) - Math.min(text.length, 500)
@@ -41,7 +31,6 @@ function scoreText(query: string, text: string): number | null {
   return 7600 - Math.min(first, 500)
 }
 
-/** The best matches first. Equal matches, and an empty query, keep the order given. */
 export function rank<T extends Searchable>(query: string, items: T[], limit: number): { item: T; score: number }[] {
   const needle = query.trim().toLowerCase()
   if (needle === "") return items.slice(0, limit).map((item) => ({ item, score: 0 }))

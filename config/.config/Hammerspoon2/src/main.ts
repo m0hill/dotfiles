@@ -1,5 +1,3 @@
-// Lists the modules, in menu order, and starts them.
-
 import { buildMenu, showMenu } from "./app/menu.ts"
 import { createModule } from "./app/module.ts"
 import inputSwitch from "./modules/inputswitch.ts"
@@ -24,7 +22,6 @@ hs.onShutdown = () => {
 }
 
 declare global {
-  /** For looking at the modules from `hs2` */
   var automations: { modules: typeof modules; buildMenu(): HSMenuItem[] }
 }
 globalThis.automations = { modules, buildMenu: () => buildMenu(modules) }

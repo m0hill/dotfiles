@@ -1,5 +1,3 @@
-// Runtime state lives outside the dotfiles repo, because it includes clipboard contents.
-
 export const HOME = hs.fs.homeDirectory().replace(/\/+$/, "")
 export const STATE_DIR = `${HOME}/.local/state/hammerspoon2`
 
@@ -21,7 +19,6 @@ export function readBytes(path: string) {
   return bytes
 }
 
-/** @returns The parsed contents, or null if the file is missing or isn't valid JSON */
 export function readJSON(path: string): unknown {
   if (!hs.fs.isFile(path)) return null
   try {
@@ -32,7 +29,6 @@ export function readJSON(path: string): unknown {
   }
 }
 
-/** Replaces the file atomically, so a crash can't leave half of it. */
 export function writeJSON(path: string, value: unknown) {
   if (!hs.fs.write(path, JSON.stringify(value, null, 2))) {
     throw new Error(`Could not write ${path}: ${hs.fs.lastError?.message ?? "unknown error"}`)

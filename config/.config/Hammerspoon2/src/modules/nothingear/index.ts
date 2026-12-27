@@ -1,5 +1,3 @@
-// Noise control, equaliser, bass boost and battery of Nothing Ear earbuds.
-
 import type { ModuleDefinition } from "../../types.ts"
 import { hud } from "../../lib/hud.ts"
 import { messageOf } from "../../lib/notify.ts"
@@ -12,7 +10,6 @@ type State = {
   values: Record<string, number>
 }
 
-// The earbuds connect audio first and answer BLE commands a little later.
 const CONNECT_SETTLE_SECONDS = 3
 
 const isEarbuds = ({ name }: { name: string | null }) => /nothing/i.test(name ?? "")

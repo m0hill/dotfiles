@@ -1,5 +1,3 @@
-// Shows the selected clip beside the launcher.
-
 import { readBytes } from "../../../lib/files.ts"
 import type { Lifetime } from "../../../lib/lifetime.ts"
 import { screenFrame } from "../../../lib/macos.ts"
@@ -8,9 +6,8 @@ import { imagePath, type Clip } from "./history.ts"
 const WIDTH = 440
 const HEIGHT = 525
 const GAP = 10
-/** How much space it takes beside the launcher */
 export const PREVIEW_SPACE = GAP + WIDTH
-const UPDATE_SECONDS = 0.06 // skips clips passed over while an arrow key is held
+const UPDATE_SECONDS = 0.06
 const MAX_INLINE_IMAGE = 3 * 1024 * 1024
 const MAX_IMAGE_SIDE = 1400
 const MAX_TEXT = 20000

@@ -1,11 +1,5 @@
-// One heads-up display shared by every module, for feedback that doesn't belong in Notification Center.
-
 import { screenFrame } from "./macos.ts"
 
-/**
- * `glyph` (a character) or `symbol` (an SF Symbol) fills the badge. `level`, from 0 to 1, draws a bar in
- * place of the subtitle. `seconds: null` keeps the HUD up until hide().
- */
 export type HUDView = {
   title: string
   subtitle?: string
@@ -18,8 +12,8 @@ export type HUDView = {
 }
 
 const HEIGHT = 76
-const MARGIN = 28 // room for the shadow
-const BADGE = 24 // radius
+const MARGIN = 28
+const BADGE = 24
 const TEXT_X = MARGIN + 16 + BADGE * 2 + 14
 const MIN_WIDTH = 230
 const MAX_WIDTH = 460
@@ -29,7 +23,6 @@ const PULSE_SECONDS = 0.8
 const TITLE = { textSize: 19, textWeight: "semibold" } as const
 const SUBTITLE = { textSize: 13, textWeight: "regular" } as const
 
-// Element positions in the canvas
 const PULSE = 1
 
 let canvas: HSCanvas | null = null
@@ -38,7 +31,6 @@ let pulseID = 0
 
 const symbols: Map<string, HSImage | null> = new Map()
 
-/** Symbols are drawn as templates, which a canvas can't tint, so render each one in white once. */
 function whiteSymbol(name: string) {
   const cached = symbols.get(name)
   if (cached !== undefined) return cached

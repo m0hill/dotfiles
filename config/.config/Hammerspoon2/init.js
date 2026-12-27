@@ -1,12 +1,9 @@
-// Hammerspoon runs JavaScript, so this compiles src/ with Bun each time the config loads, which takes about
-// 0.1 seconds. If the source has a mistake, the last version that compiled keeps running.
-
 const BUN_PATHS = ["~/.local/share/mise/shims/bun", "/opt/homebrew/bin/bun", "~/.bun/bin/bun"]
 const CONFIG_DIR = hs.appinfo.configDir
 const OUTPUT = `${CONFIG_DIR}/build/main.js`
 const TIMEOUT_SECONDS = 15
 
-hs.ipc.start() // first, so `hs2` can still help when the rest fails to load
+hs.ipc.start()
 
 function compile() {
   const bun = BUN_PATHS.map((path) => path.replace("~", hs.fs.homeDirectory())).find((path) => hs.fs.exists(path))

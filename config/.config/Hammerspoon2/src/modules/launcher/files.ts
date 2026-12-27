@@ -1,5 +1,3 @@
-// Finds files by name with fd, as the user types.
-
 import type { ModuleContext } from "../../types.ts"
 import { HOME, basename, expand } from "../../lib/files.ts"
 import { pathRow, type Icons, type Item } from "./item.ts"
@@ -27,7 +25,6 @@ const TIMEOUT_SECONDS = 2
 const MAX_DEPTH = 8
 const MAX_RESULTS = 20
 
-/** @param onResults Called as files are found */
 export function createFiles(context: ModuleContext, icons: Icons, onResults: () => void) {
   const fd = FD_PATHS.map(expand).find((path) => hs.fs.exists(path))
   if (!fd) context.log("fd is not installed, so files can't be searched")
@@ -40,7 +37,7 @@ export function createFiles(context: ModuleContext, icons: Icons, onResults: () 
     debounce.stop()
     timeout.stop()
     const task = running
-    running = null // its output is ignored from here on
+    running = null
     task?.terminate()
   }
 
@@ -56,9 +53,7 @@ export function createFiles(context: ModuleContext, icons: Icons, onResults: () 
       ...(roots.length > 0 ? roots : [HOME]),
     ]
     let output = ""
-    /** Shows what has been found so far. A full search can take 0.4 seconds, but matches turn up sooner. */
     function publish() {
-      // The last line may still be incomplete.
       paths = output
         .split("\n")
         .slice(0, -1)
@@ -83,7 +78,6 @@ export function createFiles(context: ModuleContext, icons: Icons, onResults: () 
     )
     running = task
     task.start()
-    // Whatever was found by then is still shown.
     timeout.after(TIMEOUT_SECONDS, () => task.terminate())
   }
 

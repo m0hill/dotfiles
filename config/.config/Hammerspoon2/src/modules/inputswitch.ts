@@ -1,5 +1,3 @@
-// Tap Globe to switch between English and Japanese.
-
 import type { ModuleDefinition } from "../types.ts"
 import { hud } from "../lib/hud.ts"
 import type { Lifetime } from "../lib/lifetime.ts"
@@ -26,17 +24,14 @@ const JAPANESE = {
 
 const isJapanese = () => (hs.keycodes.currentSourceID() ?? "").startsWith("com.apple.inputmethod.Kotoeri")
 
-/** Runs `action` when Globe is pressed and released on its own. */
 function onGlobeTap(lifetime: Lifetime, action: () => void) {
   let downAt: number | null = null
-  /** Something else was pressed meanwhile, so this one was a normal modifier. */
   let used = false
 
   lifetime.watchEvents(
     ["flagsChanged", "keyDown", "systemDefined", "leftMouseDown", "rightMouseDown"],
     (event) => {
       if (event.name !== "flagsChanged") {
-        // Media keys are system events, but not all system events are keys.
         if (event.name !== "systemDefined" || event.systemKey) used = true
         return undefined
       }
@@ -52,7 +47,6 @@ function onGlobeTap(lifetime: Lifetime, action: () => void) {
       }
       const tapped = downAt !== null && !used && !others && now - downAt <= MAX_TAP_SECONDS
       downAt = null
-      // Act once the release has left the tap.
       if (tapped) hs.timer.doAfter(0, () => lifetime.isActive() && action())
       return undefined
     },
@@ -72,7 +66,6 @@ export default {
 
     function toggle() {
       const target = isJapanese() ? ENGLISH : JAPANESE
-      // Switch before drawing, so the next key is already in the new language.
       hs.keycodes.setSourceID(target.id)
       hud.show(target)
       verifyTimer.after(VERIFY_SECONDS, () => {

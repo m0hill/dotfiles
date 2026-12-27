@@ -1,5 +1,3 @@
-// Lists local TCP listeners, scanned each time the menu opens.
-
 import * as v from "valibot"
 
 import type { ModuleDefinition } from "../../types.ts"
@@ -7,7 +5,6 @@ import { hud } from "../../lib/hud.ts"
 import { notifyError } from "../../lib/notify.ts"
 import { parseListeners, type Listener } from "./lsof.ts"
 
-/** What `runAsync` throws when a program ran but failed */
 const ExitErrorSchema = v.object({ exitCode: v.number(), stderr: v.string() })
 
 const urlOf = (listener: Listener) => `http://${listener.host}:${listener.port}`
@@ -59,7 +56,6 @@ export default {
         listeners = parseListeners(stdout, { allInterfaces: allInterfaces.value })
         failure = null
       } catch (error) {
-        // lsof also exits 1 when nothing is listening.
         const foundNothing = v.is(ExitErrorSchema, error) && error.exitCode === 1 && error.stderr === ""
         listeners = []
         failure = foundNothing ? null : String(error)

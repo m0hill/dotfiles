@@ -1,5 +1,3 @@
-// Notifications, for results that arrive after the user has moved on. Immediate feedback goes in the HUD.
-
 let requested = false
 
 async function send(title: string, body: string, seconds?: number) {
@@ -11,7 +9,6 @@ async function send(title: string, body: string, seconds?: number) {
   if (seconds !== undefined) hs.timer.doAfter(seconds, () => notification?.withdraw())
 }
 
-/** @param options `seconds` removes it from Notification Center after that long */
 export function notify(title: string, body: string, { seconds }: { seconds?: number } = {}) {
   send(title, body, seconds).catch((error: unknown) => console.error(`Could not notify: ${messageOf(error)}`))
 }

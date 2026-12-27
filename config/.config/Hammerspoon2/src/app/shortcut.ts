@@ -1,5 +1,3 @@
-// A keyboard shortcut: its saved keys, its binding, and the menu for changing it.
-
 import type { Keys, Setting, ShortcutSpec } from "../types.ts"
 import { hud } from "../lib/hud.ts"
 import { createLifetime, type Lifetime } from "../lib/lifetime.ts"
@@ -23,14 +21,8 @@ function format({ mods, key }: Keys) {
   return symbols.map((mod) => SYMBOLS[mod]).join("") + (KEY_NAMES[key] ?? key.toUpperCase())
 }
 
-/** Ends the recording under way */
 let cancelRecording = () => {}
 
-/**
- * Waits for the user to press new keys. Escape, or not pressing any in time, cancels.
- * @param title What the shortcut is for
- * @param done Called unless it was cancelled
- */
 function record(owner: Lifetime, title: string, done: (keys: Keys) => void) {
   cancelRecording()
   const recording = createLifetime()
@@ -62,7 +54,6 @@ function record(owner: Lifetime, title: string, done: (keys: Keys) => void) {
 
 export type Shortcut = ReturnType<typeof createShortcut>
 
-/** @param owner The module it belongs to, whose name is shown if another app has the keys */
 export function createShortcut(
   owner: { name: string; lifetime: Lifetime },
   keys: Setting<Keys>,

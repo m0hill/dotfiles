@@ -1,5 +1,3 @@
-// Finds apps, files, clipboard history and emoji from one search field.
-
 import type { Keys, ModuleDefinition } from "../../types.ts"
 import { hud } from "../../lib/hud.ts"
 import { screenFrame, showInFinder } from "../../lib/macos.ts"
@@ -11,7 +9,6 @@ import { createFiles } from "./files.ts"
 import { createIcons, type Item, type Row } from "./item.ts"
 import { rank } from "./rank.ts"
 
-/** Shortcuts are saved under these names. */
 const MODE_NAMES = ["all", "clipboard", "emoji"] as const
 type Mode = (typeof MODE_NAMES)[number]
 
@@ -25,9 +22,7 @@ const MODES: Record<
     title: string
     placeholder: string
     keys: Keys
-    /** Shown when nothing matches */
     nothing?: string
-    /** Space to leave beside the launcher */
     beside: number
     rowMenu: HSChooserMenuItem[]
   }
@@ -60,7 +55,6 @@ const MODES: Record<
 const EMOJI_PREFIX = ":"
 const MAX_APPS = 12
 const MAX_CLIPS = 30
-/** Puts a clip above a file that matches about as well */
 const CLIP_BONUS = 40
 const WIDTH = 640
 const MIN_MARGIN = 10
@@ -82,12 +76,11 @@ export default {
     let openedMode: Mode = "all"
     let rows: Row[] = []
 
-    /** Only for someone typing its name, so that scattered letters don't bring it up. */
     function emojiCommand(text: string): Row[] {
       const typed = text.trim().toLowerCase()
       const named = ["search emoji", "emoji", "emoticon", "smiley"].some((name) => name.startsWith(typed))
       if (typed.length < 2 || !named) return []
-      const choose = () => void hs.timer.doAfter(0, () => toggle("emoji")) // once this one has closed
+      const choose = () => void hs.timer.doAfter(0, () => toggle("emoji"))
       return [
         {
           id: "command:emoji",
@@ -100,7 +93,6 @@ export default {
       ]
     }
 
-    /** What a query looks for, which a prefix can change. */
     function parse(query: string): { mode: Mode; text: string } {
       return openedMode === "all" && query.startsWith(EMOJI_PREFIX)
         ? { mode: "emoji", text: query.slice(EMOJI_PREFIX.length) }
@@ -115,7 +107,6 @@ export default {
           ...rank(text, clips.items(), MAX_CLIPS).map(({ item, score }) => ({ item, score: score + CLIP_BONUS })),
           ...rank(text, files.items(), Infinity),
         ].sort((a, b) => b.score - a.score)
-        // Apps always come first, so a file or clip that appears late can't steal Return.
         return [...rowsOf(rank(text, apps.items(), MAX_APPS)), ...emojiCommand(text), ...rowsOf(others)]
       },
       clipboard: (text) => rowsOf(rank(text, clips.items(), Infinity)),
@@ -132,7 +123,6 @@ export default {
 
     const rowOf = (choice: HSChooserChoice | null) => rows.find(({ id }) => id === choice?.id)
 
-    /** Rebuilds the rows after new results, keeping the selection on the row it was on. */
     function refreshRows() {
       if (!chooser?.isVisible) return
       const selected = rows[chooser.selectedRow]?.id

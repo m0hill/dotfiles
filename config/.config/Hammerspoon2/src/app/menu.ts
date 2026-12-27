@@ -1,5 +1,3 @@
-// The menu bar menu.
-
 import type { Module } from "./module.ts"
 import { messageOf } from "../lib/notify.ts"
 
@@ -8,7 +6,6 @@ const SEPARATOR = { title: "-" }
 
 const symbolImage = (name: string) => HSImage.fromSymbol(name) ?? undefined
 
-/** What a module's own menu holds. It is empty while the module isn't running. */
 function moduleItems({ running }: Module): HSMenuItem[] {
   const own = running?.menu?.() ?? []
   const shortcuts = running?.shortcuts.map((shortcut) => shortcut.menuItem()) ?? []
@@ -55,12 +52,10 @@ async function prepare({ name, running }: Module) {
   }
 }
 
-/** @returns Removes it from the menu bar */
 export function showMenu(modules: Module[]) {
   const item = hs.menubar.create(false, "automations")
   let opening = false
 
-  /** Lets modules refresh what they show, without letting a slow one hold up the menu. */
   async function open() {
     if (opening) return
     opening = true

@@ -1,9 +1,3 @@
-// Nothing's earbud protocol: small framed commands over one BLE service. Kept free of `hs` so it can be
-// tested outside Hammerspoon.
-//
-// Frame: 55 60 01, command (2), payload length (2), sequence, payload, CRC-16 (2). Numbers are little-endian.
-// A reply has the command's top bit cleared.
-
 const HEADER = [0x55, 0x60, 0x01]
 const HEADER_LENGTH = 8
 
@@ -27,7 +21,6 @@ export function encode(command: number, payload: number[] = []) {
   return new Uint8Array([...body, ...littleEndian(crc16(body))])
 }
 
-/** Replies aren't checked against their CRC, because some of the earbuds' frames don't carry one. */
 export function decode(frame: Uint8Array): { command: number; payload: Uint8Array } | null {
   if (frame.length < HEADER_LENGTH || frame[0] !== HEADER[0]) return null
   const length = frame[5] | (frame[6] << 8)
@@ -40,7 +33,6 @@ export function decode(frame: Uint8Array): { command: number; payload: Uint8Arra
 
 export const replyTo = (command: number) => command & 0x7fff
 
-/** @param payload A count, then an ID and a level for each part */
 export function parseBattery(payload: Uint8Array): Battery[] {
   const parts = []
   for (let at = 1; at + 1 < payload.length && parts.length < payload[0]; at += 2) {

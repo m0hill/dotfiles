@@ -1,5 +1,3 @@
-// What is saved for each module: whether it is on, its shortcuts and its own settings.
-
 import * as v from "valibot"
 
 import type { Keys, ModuleDefinition, Setting } from "../types.ts"

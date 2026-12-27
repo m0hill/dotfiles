@@ -1,5 +1,3 @@
-// Counts how often things are chosen, so the most used can come first.
-
 import * as v from "valibot"
 
 import type { ModuleContext } from "../../types.ts"

@@ -1,5 +1,3 @@
-// Option + volume keys change Spotify's own volume.
-
 import * as v from "valibot"
 
 import type { ModuleDefinition } from "../types.ts"
@@ -25,12 +23,10 @@ export default {
   enabledByDefault: true,
   needsAccessibility: true,
   start(context) {
-    /** Keys whose release must be swallowed too */
     const held: Set<string> = new Set()
     let pending = 0
     let applying = false
 
-    /** Holding the key down is faster than AppleScript, so presses add up while one change is applied. */
     async function applyPending() {
       if (applying) return
       applying = true

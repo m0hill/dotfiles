@@ -1,6 +1,3 @@
-// Emoji search by meaning: every emoji has a list of related words, so "deploy" finds a rocket and "lol" a laughing
-// face. Kept free of `hs` so it can be tested outside Hammerspoon.
-
 import * as v from "valibot"
 
 import type { Usage } from "../usage.ts"
@@ -8,7 +5,6 @@ import data from "./data.json" with { type: "json" }
 
 export type Emoji = { emoji: string; name: string; words: string[] }
 
-// Roughly the most used ones. They come first when nothing has been typed, and win when a word fits many emoji.
 const POPULAR = [
   ..."😂 ❤️ 🤣 👍 😭 🙏 😘 🥰 😍 😊 🎉 😁 💕 🥺 😅 🔥 🤦 🤷 🙄 😆 🤗 😉 🎂 🤔 👏 🙂 😳 🥳 😎 👌 💜 😔 💪 😢 💯 👀 😡 💀 🚀 ✅ ❌ ⚠️ 🐛 💡".split(
     " ",
@@ -18,7 +14,6 @@ const POPULAR = [
 const POPULAR_BONUS = 12
 const MAX_USE_BONUS = 24
 
-/** Meanings the lists miss. Add your own here, separated by commas. */
 const EXTRA: Record<string, string> = {
   "🚀": "ship, shipped, release, fast, lets go",
   "🎉": "congrats, congratulations, shipped, welcome",
@@ -73,7 +68,6 @@ type Indexed = Emoji & { terms: Term[] }
 const plain = (emoji: string) => emoji.replaceAll("\uFE0F", "")
 const popularity = new Map(POPULAR.map((emoji, index) => [plain(emoji), 1 - index / POPULAR.length]))
 
-/** So "celebrating", "celebrated" and "celebrate" are the same word. */
 function stem(word: string) {
   if (word.length < 5) return word.length > 3 ? word.replace(/([^s])s$/, "$1") : word
   return word
@@ -95,7 +89,6 @@ function terms(emoji: string, name: string, shared: string[], others: string[]) 
   return all
 }
 
-/** Emoji, name, the words both lists have, and the rest */
 const DataSchema = v.array(v.tuple([v.string(), v.string(), v.array(v.string()), v.array(v.string())]))
 
 let index: Indexed[] | null = null
@@ -108,7 +101,6 @@ const emojis = () =>
     terms: terms(emoji, name, shared, others),
   })))
 
-/** @returns 0 when the emoji has nothing to do with the word */
 function scoreWord(word: string, wordStem: string, { terms }: Indexed) {
   let best = 0
   for (const { text, stem: termStem, weight } of terms) {
@@ -128,7 +120,6 @@ function bonus(emoji: string, usage: Usage) {
   return used + (popularity.get(plain(emoji)) ?? 0) * POPULAR_BONUS
 }
 
-/** The best matches first. An empty query gives the ones used most, then popular ones, then the rest. */
 export function searchEmoji(query: string, usage: Usage, limit: number): Emoji[] {
   const text = query.toLowerCase().replaceAll("’", "'").replaceAll("_", " ").trim()
   if (text === "") {
@@ -150,7 +141,6 @@ export function searchEmoji(query: string, usage: Usage, limit: number): Emoji[]
     const average = scores.reduce((sum, score) => sum + score, 0) / words.length
     matches.push({ emoji, matched, score: Math.max(average, phrase && phrase + 20) + bonus(emoji.emoji, usage) })
   }
-  // Emoji that fit every word, or if there are none, those that fit the most.
   const most = Math.max(0, ...matches.map(({ matched }) => matched))
   return matches
     .filter(({ matched }) => matched === most)

@@ -11,6 +11,7 @@ This is a live, symlinked config: edits in `src/` are compiled and take effect a
   (`src/lib/lifetime.ts`): `timer()`, `listen()`, `watchEvents()`, or `onEnd()` for anything else. There is no `stop()`.
 - After an `await`, check `context.isActive()` and that the result is still wanted.
 - Handle a promise's failure where it starts, or inside the function. Write `void` before a call only when the function handles its own errors.
+- Never write comments or JSDoc. The linter rejects them, and `bun lint --fix` removes them. Use clear names instead.
 - Treat anything from outside as `unknown` and check it with [Valibot](https://valibot.dev); don't use `any` or `as` to skip that.
 - Save settings through `context.setting(key, fallback, schema)`. Bind keys with `context.shortcut(spec, action)`, so they can be changed from the menu.
 - In the launcher, a source of results gives items whose rows say what they do (`launcher/item.ts`). The launcher only ranks and shows them.

@@ -1,5 +1,3 @@
-// A module that can be turned on and off. It looks after itself, so nothing has to manage the modules together.
-
 import type { ModuleDefinition, ModuleMenu } from "../types.ts"
 import { loadSettings } from "./settings.ts"
 import { createShortcut, type Shortcut } from "./shortcut.ts"
@@ -14,7 +12,6 @@ export function createModule(definition: ModuleDefinition) {
   const { id, name, symbol, description } = definition
   const settings = loadSettings(definition)
   let lifetime = createLifetime()
-  /** What it shows in the menu, or null while it isn't running */
   let running: (ModuleMenu & { shortcuts: Shortcut[] }) | null = null
 
   function run() {

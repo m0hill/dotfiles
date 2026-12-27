@@ -1,5 +1,3 @@
-// The clipboard history rows of the launcher.
-
 import type { ModuleContext } from "../../../types.ts"
 import { hud } from "../../../lib/hud.ts"
 import { inAppUnderneath, type Icons, type Item, type Row } from "../item.ts"
@@ -16,7 +14,6 @@ function age(timestamp: number) {
   return `${Math.floor(seconds / 86400)} d ago`
 }
 
-/** @param onChange Called when the rows may look different */
 export function createClips(context: ModuleContext, icons: Icons, onChange: () => void) {
   const thumbnails = createThumbnails(context, onChange)
   const history = createHistory(context, () => {

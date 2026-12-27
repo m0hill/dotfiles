@@ -1,14 +1,9 @@
-// What can be read from the earbuds and changed on them. Kept free of `hs` so it can be tested outside Hammerspoon.
-
 export const BATTERY_QUERY = 0xc007
 
 export type Option = {
-  /** What `read` gives while this option is on */
   value: number
   title: string
-  /** The title without the menu around it, when it needs more */
   label?: string
-  /** Turns it on */
   payload: number[]
 }
 
@@ -18,7 +13,6 @@ export type Control = {
   symbol: string
   query: { command: number; payload?: number[] }
   read(reply: Uint8Array): number
-  /** The command that takes an option's payload */
   change: number
   options: Option[]
 }

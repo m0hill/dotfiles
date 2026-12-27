@@ -1,12 +1,7 @@
-// Halves or full on the big screen, always full on the laptop.
-
 import type { ModuleDefinition } from "../types.ts"
 
-// Apps such as terminals snap to their own size increments, so frames only match approximately.
 const TOLERANCE = 20
-// Wait for a window to stop moving, and the mouse to be released, before making it full.
 const SETTLE_SECONDS = 0.3
-// macOS moves windows off a disconnected screen after it announces the change.
 const SCREEN_CHANGE_SECONDS = 1
 
 const SLOTS = ["full", "left", "right"] as const
@@ -54,7 +49,6 @@ export default {
       if (screen.id === screens().big?.id) lastBigSlot.set(win.id, slot)
       const target = slotFrame(screen, slot)
       if (near(win.frame, target)) return
-      // Moving first keeps the source screen's size limits from clamping the new frame.
       if (!isOn(win, screen)) win.position = target.origin
       win.moveAndResize(target, 0)
     }

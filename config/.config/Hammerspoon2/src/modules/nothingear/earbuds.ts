@@ -1,6 +1,3 @@
-// Talks to the earbuds over BLE. Hammerspoon connects for one batch of commands and then lets go, so the
-// Nothing phone app can still connect.
-
 import * as v from "valibot"
 
 import type { ModuleContext } from "../../types.ts"
@@ -13,7 +10,6 @@ const NOTIFY = "CA235943-1810-45E6-8326-FC8CA3BC45CE"
 const SCAN_SECONDS = 6
 const REPLY_SECONDS = 4
 
-/** Which of these it is depends on the event. */
 export type BluetoothEventValue = HSBluetoothDevice | HSBluetoothPeripheral | boolean
 
 type Request = (command: number, payload?: number[]) => Promise<Uint8Array>
@@ -52,7 +48,6 @@ export function createEarbuds(context: ModuleContext) {
   }
 
   async function connect() {
-    // Looking up the last earbuds is much faster than scanning, but only works once Bluetooth is running here.
     const known = lastPeripheral.value ? hs.bluetooth.peripheral(lastPeripheral.value) : null
     if (known) {
       const opened = await open(known).catch(() => null)
@@ -104,7 +99,6 @@ export function createEarbuds(context: ModuleContext) {
   }
 
   return {
-    /** Runs commands on the earbuds, after any already under way. */
     run<T>(work: (request: Request) => Promise<T>): Promise<T> {
       const result = queue.then(() => session(work))
       queue = result.catch(() => {})

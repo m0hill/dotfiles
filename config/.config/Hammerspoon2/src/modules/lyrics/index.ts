@@ -1,5 +1,3 @@
-// Synced lyrics for the song playing in Spotify, in an overlay that can be dragged anywhere.
-
 import * as v from "valibot"
 
 import type { ModuleDefinition } from "../../types.ts"
@@ -13,7 +11,6 @@ type Frame = v.InferOutput<typeof FrameSchema>
 
 const LyricsSchema = v.object({ syncedLyrics: v.string() })
 
-/** Name, artist, state and position, as TRACK_SCRIPT returns them */
 const PlayingSchema = v.tuple([v.pipe(v.string(), v.nonEmpty()), v.string(), v.string(), v.number()])
 
 type Track = {
@@ -27,7 +24,6 @@ type Track = {
 const SPOTIFY_EVENT = "com.spotify.client.PlaybackStateChanged"
 const SIZE = { w: 600, h: 170 }
 const [MIN_SCALE, MAX_SCALE, SCALE_STEP] = [0.6, 4, 0.1]
-// Seeking and drift aren't announced, so check the position now and then.
 const RESYNC_SECONDS = 10
 const LINE_FADE_SECONDS = 0.25
 
@@ -35,7 +31,6 @@ const TRACK_SCRIPT = `
   if player state is stopped then return {"", "", "stopped", 0}
   return {name of current track, artist of current track, player state as string, player position}`
 
-// Element positions in the canvas
 const [INFO, CURRENT, NEXT] = [1, 2, 3]
 
 export default {
@@ -214,7 +209,6 @@ export default {
     async function update() {
       const answer = isSpotifyRunning() ? await tellSpotify(TRACK_SCRIPT) : null
       if (!context.isActive()) return
-      // Not a track when nothing is playing
       if (v.is(PlayingSchema, answer)) {
         const [name, artist, state, position] = answer
         track = { name, artist, playing: state === "playing", position, at: hs.timer.secondsSinceEpoch() }

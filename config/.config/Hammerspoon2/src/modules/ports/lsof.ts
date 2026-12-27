@@ -1,5 +1,3 @@
-// Parses `lsof -F pcn` output. Kept free of `hs` so it can be tested outside Hammerspoon.
-
 export type Listener = {
   pid: string
   process: string
@@ -15,7 +13,6 @@ function hostOf(address: string) {
   return ["*", "127.0.0.1", "localhost", "[::]"].includes(host) ? "localhost" : host
 }
 
-/** One entry for each process and port, sorted by port. */
 export function parseListeners(output: string, { allInterfaces }: { allInterfaces: boolean }): Listener[] {
   const listeners: Map<string, Listener> = new Map()
   let pid = ""
