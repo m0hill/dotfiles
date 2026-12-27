@@ -9,6 +9,7 @@ path=(
   "/Applications/Racket v9.2/bin"
   "/opt/homebrew/opt/postgresql@15/bin"
   "$HOME/.bun/bin"
+  "$HOME/.blood/bin"
   "/Applications/Tailscale.app/Contents/MacOS"
   $path
 )

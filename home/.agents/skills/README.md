@@ -18,6 +18,7 @@ For repositories using the old domain-doc convention, rename `CONTEXT.md` to `GL
 
 | Local skill | Pinned source | Track updates | Local adaptation |
 | --- | --- | --- | --- |
+| `blood` | Shipped with the [Blood](https://github.com/anomalyco/blood) toolchain | [`HEAD`](https://github.com/anomalyco/blood/blob/HEAD/skills/blood/SKILL.md) | Symlink to `~/.blood/default/share/skill`, so it follows the installed version; requires Blood to be installed. |
 | `codebase-design` | [`engineering/codebase-design`](https://github.com/mattpocock/skills/blob/885e2ca4d842d139e9aef4e48d366c63cb1b8013/skills/engineering/codebase-design/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/engineering/codebase-design/SKILL.md) | Matches upstream, including model invocation. |
 | `diagnosing-bugs` | [`engineering/diagnosing-bugs`](https://github.com/mattpocock/skills/blob/885e2ca4d842d139e9aef4e48d366c63cb1b8013/skills/engineering/diagnosing-bugs/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/engineering/diagnosing-bugs/SKILL.md) | Retains diagnosis-only mode and conditional state-space analysis. |
 | `domain-modeling` | [`engineering/domain-modeling`](https://github.com/mattpocock/skills/blob/885e2ca4d842d139e9aef4e48d366c63cb1b8013/skills/engineering/domain-modeling/SKILL.md) | [`main`](https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md) | Matches upstream, including model invocation. |
@@ -40,16 +41,17 @@ Model-invoked skills may be selected autonomously and may be composed by other s
 
 | Model-invoked | User-invoked |
 | --- | --- |
-| `codebase-design` | `bro` |
-| `commit` | `design-taste-frontend` |
-| `diagnosing-bugs` | `diverge` |
-| `domain-modeling` | `handoff` |
-| `explain-work` | `improve-codebase-architecture` |
-| `grilling` | `ponytail` |
-| `justify-complexity` | `retrospective` |
-| `meaningful-tests` | `socratic-tutor` |
-| `pr` | `ui-design-guidelines` |
-| `prototype` | `untangle-codebase` |
+| `blood` | `bro` |
+| `codebase-design` | `design-taste-frontend` |
+| `commit` | `diverge` |
+| `diagnosing-bugs` | `handoff` |
+| `domain-modeling` | `improve-codebase-architecture` |
+| `explain-work` | `ponytail` |
+| `grilling` | `retrospective` |
+| `justify-complexity` | `socratic-tutor` |
+| `meaningful-tests` | `ui-design-guidelines` |
+| `pr` | `untangle-codebase` |
+| `prototype` | |
 | `quality-code` | |
 | `quality-python-code` | |
 | `research` | |
@@ -99,6 +101,7 @@ flowchart TD
 
 Here, **independent** means the skill does not invoke, require, or hand off to another installed skill. It may still own internal reference files, and other skills may depend on it.
 
+- `blood`
 - `bro`
 - `codebase-design`
 - `commit`
