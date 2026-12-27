@@ -40,8 +40,9 @@ export default {
 
 		function toggle() {
 			const target = isJapanese() ? ENGLISH : JAPANESE;
-			hud.show(target);
+			// Switch before drawing, so the next key is already in the new language.
 			hs.keycodes.setSourceID(target.id);
+			hud.show(target);
 			verifyTimer?.stop();
 			verifyTimer = hs.timer.doAfter(VERIFY_SECONDS, () => {
 				const current = hs.keycodes.currentSourceID();

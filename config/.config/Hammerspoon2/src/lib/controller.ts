@@ -218,7 +218,7 @@ export function create(definitions: ModuleDefinition[]) {
 			if (!hs.permissions.checkAccessibility()) hs.permissions.requestAccessibility();
 
 			menubar = hs.menubar.create(false, "automations");
-			menubar.setIcon(HSImage.fromSymbol("wand.and.sparkles"));
+			menubar.setIcon(HSImage.fromSymbol("wand.and.rays"));
 			menubar.setTooltip("Automations");
 			menubar.setClickCallback(openMenu);
 

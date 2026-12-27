@@ -6,6 +6,8 @@ const INDEX = `${STATE_DIR}/clipboard/history.json`;
 const IMAGE_DIR = `${STATE_DIR}/clipboard/images`;
 const IMAGE_FILE = /^[a-f0-9]{64}\.png$/;
 const MAX_ITEMS = 200;
+// The default, 0.5, misses the first of two quick copies. A check only compares a number.
+const POLL_SECONDS = 0.2;
 const MAX_TEXT_LENGTH = 256 * 1024;
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_IMAGE_BYTES = 256 * 1024 * 1024;
@@ -94,8 +96,8 @@ function readContent(): Omit<Clip, "createdAt"> | null {
 
 export function createClipboard({ log, onChange }: { log: (message: string) => void; onChange: () => void }) {
 	let clips: Clip[] = [];
-	/** The change this module made itself, which is already in the history */
-	let ownChange = -1;
+	/** The last clipboard change that was dealt with */
+	let handled = -1;
 	let reading = false;
 	let stopped = true;
 
@@ -133,7 +135,9 @@ export function createClipboard({ log, onChange }: { log: (message: string) => v
 	}
 
 	function changed() {
-		if (hs.pasteboard.changeCount === ownChange) return;
+		const change = hs.pasteboard.changeCount;
+		if (change === handled) return;
+		handled = change;
 		if (hs.pasteboard.types().some((type) => PRIVATE_TYPES.includes(type))) return;
 		const source = readSource();
 		if (source.sourceBundleId && PRIVATE_APPS.includes(source.sourceBundleId)) return;
@@ -162,6 +166,8 @@ export function createClipboard({ log, onChange }: { log: (message: string) => v
 			const saved = readJSON(INDEX);
 			clips = Array.isArray(saved) ? saved.filter((clip) => clip.type !== "image" || hs.fs.isFile(imagePath(clip) ?? "")) : [];
 			stopped = false;
+			handled = hs.pasteboard.changeCount;
+			hs.pasteboard.watcherInterval = POLL_SECONDS;
 			hs.pasteboard.on("change", changed);
 			readImageText();
 		},
@@ -169,6 +175,8 @@ export function createClipboard({ log, onChange }: { log: (message: string) => v
 			stopped = true;
 			hs.pasteboard.off("change", changed);
 		},
+		/** Records what was just copied, without waiting for the next poll. */
+		check: changed,
 		all: () => clips,
 		/** Puts a clip back on the clipboard. */
 		write(clip: Clip) {
@@ -180,7 +188,7 @@ export function createClipboard({ log, onChange }: { log: (message: string) => v
 					: clip.type === "image"
 						? bytes !== null && hs.pasteboard.writeBytes(bytes, "public.png")
 						: hs.pasteboard.writeString(clip.text);
-			if (written) ownChange = hs.pasteboard.changeCount;
+			if (written) handled = hs.pasteboard.changeCount;
 			return written;
 		},
 		remove(clip: Clip) {

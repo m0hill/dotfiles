@@ -9,6 +9,7 @@ import { createClipboard, imagePath, type Clip } from "./clipboard.ts";
 import { createFileSearch } from "./filesearch.ts";
 import { createPreview } from "./preview.ts";
 import { rank } from "./rank.ts";
+import { createThumbnails } from "./thumbnails.ts";
 
 export type Mode = "all" | "clipboard";
 export type Row = HSChooserChoice & {
@@ -66,8 +67,12 @@ export default {
 		const files = createFileSearch(refreshRows);
 		const clipboard = createClipboard({
 			log: context.log,
-			onChange: refreshRows,
+			onChange() {
+				loadThumbnails();
+				refreshRows();
+			},
 		});
+		const thumbnails = createThumbnails(refreshRows);
 		const preview = createPreview();
 		let chooser: HSChooser | null = null;
 		let mode: Mode = "all";
@@ -84,17 +89,11 @@ export default {
 			return image ?? undefined;
 		}
 
+		const loadThumbnails = () => thumbnails.keep(clipboard.all().flatMap((clip) => imagePath(clip) ?? []));
+
 		function clipIcon(clip: Clip) {
 			const path = imagePath(clip);
-			if (path) {
-				return icon(path, () => {
-					const image = HSImage.fromPath(path);
-					if (!image) return null;
-					const scale = 96 / Math.max(image.size.w, image.size.h, 1);
-					image.size = new HSSize(image.size.w * scale, image.size.h * scale);
-					return image;
-				});
-			}
+			if (path) return thumbnails.get(path) ?? icon("photo", () => HSImage.fromSymbol("photo"));
 			if (clip.type === "files" && clip.paths) {
 				const [first] = clip.paths;
 				return icon(first, () => HSImage.iconForFile(first));
@@ -256,6 +255,7 @@ export default {
 			if (wasVisible && mode === next) return;
 
 			mode = next;
+			clipboard.check();
 			apps.refresh();
 			chooser.query = "";
 			chooser.placeholder = mode === "all" ? "Search apps, files and clipboard" : "Search clipboard history";
@@ -283,6 +283,7 @@ export default {
 		return {
 			start() {
 				clipboard.start();
+				loadThumbnails();
 				if (!files.available) context.log("fd is not installed, so files can't be searched");
 			},
 			stop() {
@@ -290,6 +291,7 @@ export default {
 				chooser = null;
 				files.clear();
 				clipboard.stop();
+				thumbnails.stop();
 				preview.destroy();
 			},
 			menu: () => [

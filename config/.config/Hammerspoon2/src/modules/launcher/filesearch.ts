@@ -54,6 +54,18 @@ export function createFileSearch(onResults: () => void) {
 			...(roots.length > 0 ? roots : [HOME]),
 		];
 		let output = "";
+		/** Shows what has been found so far. A full search can take 0.4 seconds, but matches turn up sooner. */
+		function publish() {
+			// The last line may still be incomplete.
+			results = output
+				.split("\n")
+				.slice(0, -1)
+				.map((path) => ({
+					title: basename(path),
+					path: path.replace(/\/$/, ""),
+				}));
+			onResults();
+		}
 		const task = hs.task.create(
 			fd,
 			args,
@@ -61,18 +73,13 @@ export function createFileSearch(onResults: () => void) {
 				if (running !== task) return;
 				running = null;
 				timeout?.stop();
-				results = output
-					.split("\n")
-					.filter(Boolean)
-					.map((path) => ({
-						title: basename(path),
-						path: path.replace(/\/$/, ""),
-					}));
-				onResults();
+				publish();
 			},
 			null,
 			(stream, data) => {
-				if (stream === "stdout") output += data;
+				if (stream !== "stdout" || running !== task) return;
+				output += data;
+				publish();
 			},
 		);
 		running = task;
