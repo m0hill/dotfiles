@@ -2,7 +2,7 @@
   "name": "hammerspoon2-config",
   "private": true,
   "scripts": {
-    "check": "bun check init.js src tests tools"
+    "check": "bun check init.js src tools"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0"

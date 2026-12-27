@@ -5,7 +5,7 @@ controlled from the wand icon in the menu bar: turn modules on and off, change s
 
 ## Setup
 
-1. `brew bundle` installs Hammerspoon 2, and mise installs Bun, which compiles, checks, formats and tests the config. File search also needs `fd`.
+1. `brew bundle` installs Hammerspoon 2, and mise installs Bun, which compiles, checks and formats the config. File search also needs `fd`.
 2. Stow the `config` package, run `bun install` in this folder, then open Hammerspoon 2.
 3. Grant Accessibility access. Modules that need it start as soon as it is granted.
 4. macOS asks for Notifications, Bluetooth and control of Spotify when they are first used.
@@ -49,6 +49,5 @@ Bun; `bunfig.toml` holds the lint and format settings:
 bun fmt
 bun lint
 bun check
-bun test
 echo 'hs.reload()' | hs2
 ```
