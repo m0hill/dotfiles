@@ -12,10 +12,6 @@ node_modules/
 # opensrc - source code for packages
 opensrc/
 
-# local Swift helper artifacts
-config/.config/Hammerspoon2/src/modules/stt/helper/.build/
-config/.config/Hammerspoon2/src/modules/stt/helper/.swiftpm/
-
 # compiled Hammerspoon config
 config/.config/Hammerspoon2/build/
 # template Hammerspoon 2 adds on first launch

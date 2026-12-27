@@ -10,7 +10,9 @@ This is a live, symlinked config: edits in `src/` are compiled and take effect a
 - Hammerspoon keeps started objects alive without a reference, so give everything `start()` creates to the context's lifetime
   (`src/lib/lifetime.ts`): `timer()`, `listen()`, `watchEvents()`, or `onEnd()` for anything else. There is no `stop()`.
 - After an `await`, check `context.isActive()` and that the result is still wanted.
-- Save settings through `context.setting(key, fallback)`. Bind keys with `context.shortcut(spec, action)`, so they can be changed from the menu.
+- Handle a promise's failure where it starts, or inside the function. Write `void` before a call only when the function handles its own errors.
+- Treat anything from outside as `unknown` and check it with `src/lib/check.ts`; don't use `any` or `as` to skip that.
+- Save settings through `context.setting(key, fallback, check)`. Bind keys with `context.shortcut(spec, action)`, so they can be changed from the menu.
 - In the launcher, a source of results gives items whose rows say what they do (`launcher/item.ts`). The launcher only ranks and shows them.
 - Use `src/lib/hud.ts` for immediate feedback and `src/lib/notify.ts` for results that arrive later.
 - `menu()` only builds the menu. Fetch fresh data in `prepareMenu()`.

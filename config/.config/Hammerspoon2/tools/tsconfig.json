@@ -1,6 +1,6 @@
 {
-	// Runs in Bun, unlike src/. Only the code outside Hammerspoon gets Bun's types, so src/ can't use its APIs by mistake.
-	"extends": "../tsconfig.json",
-	"compilerOptions": { "types": ["bun"] },
-	"include": ["."]
+  // Runs in Bun, unlike src/. Only the code outside Hammerspoon gets Bun's types, so src/ can't use its APIs by mistake.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["bun"] },
+  "include": ["."]
 }

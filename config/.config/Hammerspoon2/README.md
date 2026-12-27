@@ -5,10 +5,10 @@ controlled from the wand icon in the menu bar: turn modules on and off, change s
 
 ## Setup
 
-1. `brew bundle` installs Hammerspoon 2, and mise installs Bun, which compiles, checks, formats and tests the config. File search also needs `fd`, and dictation needs `sox`.
+1. `brew bundle` installs Hammerspoon 2, and mise installs Bun, which compiles, checks, formats and tests the config. File search also needs `fd`.
 2. Stow the `config` package, then open Hammerspoon 2.
 3. Grant Accessibility access. Modules that need it start as soon as it is granted.
-4. macOS asks for Notifications, Bluetooth, Microphone and control of Spotify when they are first used.
+4. macOS asks for Notifications, Bluetooth and control of Spotify when they are first used.
 5. In Keyboard settings, set "Press 🌐 key to" to Do Nothing, or macOS handles Globe taps too.
 
 ## Modules
@@ -25,7 +25,6 @@ controlled from the wand icon in the menu bar: turn modules on and off, change s
 | Ports | Lists local TCP listeners; open, copy or stop them | |
 | Run Script | Runs scripts from the menu, one at a time | |
 | Nothing Ear | Noise control, equaliser, bass boost and battery of Nothing Ear earbuds | |
-| Dictation | Records, transcribes locally and pastes. Off by default. See [its README](src/modules/stt/README.md) | Tap right ⌥, or ⌥/ |
 | Lyrics | Synced lyrics for the song playing in Spotify. Off by default | |
 
 Clipboard history leaves out password managers and anything an app marks as private.

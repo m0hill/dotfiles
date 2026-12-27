@@ -1,32 +1,32 @@
-import { expect, test } from "bun:test";
-import { rank, type Searchable } from "../src/modules/launcher/rank.ts";
+import { expect, test } from "bun:test"
+import { rank, type Searchable } from "../src/modules/launcher/rank.ts"
 
-const titles = (query: string, items: Searchable[], limit = 10) => rank(query, items, limit).map(({ item }) => item.title);
-const named = (...names: string[]) => names.map((title) => ({ title }));
+const titles = (query: string, items: Searchable[], limit = 10) => rank(query, items, limit).map(({ item }) => item.title)
+const named = (...names: string[]) => names.map((title) => ({ title }))
 
 test("ranks exact, prefix, word start, substring, then scattered letters", () => {
-	const items = named("Mxaxil", "Hotmail", "Proton Mail", "Mailspring", "Mail");
-	expect(titles("mail", items)).toStrictEqual(["Mail", "Mailspring", "Proton Mail", "Hotmail", "Mxaxil"]);
-});
+  const items = named("Mxaxil", "Hotmail", "Proton Mail", "Mailspring", "Mail")
+  expect(titles("mail", items)).toStrictEqual(["Mail", "Mailspring", "Proton Mail", "Hotmail", "Mxaxil"])
+})
 
 test("an empty query keeps the given order, up to the limit", () => {
-	expect(titles("  ", named("Zed", "Arc", "Mail"), 2)).toStrictEqual(["Zed", "Arc"]);
-});
+  expect(titles("  ", named("Zed", "Arc", "Mail"), 2)).toStrictEqual(["Zed", "Arc"])
+})
 
 test("equally good matches keep the given order, so the most used app comes first", () => {
-	expect(titles("not", named("Notion", "Notify"))).toStrictEqual(["Notion", "Notify"]);
-});
+  expect(titles("not", named("Notion", "Notify"))).toStrictEqual(["Notion", "Notify"])
+})
 
 test("aliases find an app by another name", () => {
-	const items = [{ title: "Prefab" }, { title: "System Settings", aliases: ["preferences", "prefs"] }];
-	expect(titles("prefs", items)[0]).toBe("System Settings");
-});
+  const items = [{ title: "Prefab" }, { title: "System Settings", aliases: ["preferences", "prefs"] }]
+  expect(titles("prefs", items)[0]).toBe("System Settings")
+})
 
 test("text found in an image matches, but below every title", () => {
-	const items = [{ title: "Image 10 × 10", hidden: "Your invoice total" }, { title: "ixnxvxoxixcxe" }];
-	expect(titles("invoice", items)).toStrictEqual(["ixnxvxoxixcxe", "Image 10 × 10"]);
-});
+  const items = [{ title: "Image 10 × 10", hidden: "Your invoice total" }, { title: "ixnxvxoxixcxe" }]
+  expect(titles("invoice", items)).toStrictEqual(["ixnxvxoxixcxe", "Image 10 × 10"])
+})
 
 test("leaves out what doesn't match", () => {
-	expect(titles("xyz", named("Mail", "Notes"))).toStrictEqual([]);
-});
+  expect(titles("xyz", named("Mail", "Notes"))).toStrictEqual([])
+})
