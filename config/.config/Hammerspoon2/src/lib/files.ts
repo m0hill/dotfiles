@@ -9,7 +9,6 @@ export const abbreviate = (path: string) => (path === HOME || path.startsWith(`$
 
 export const basename = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
 
-/** Creates a directory only this user can read. */
 export function ensurePrivateDir(path: string) {
 	if (!hs.fs.isDirectory(path) && !hs.fs.mkdir(path)) throw new Error(`Could not create ${path}`);
 	hs.fs.setPermissions(path, 0o700);

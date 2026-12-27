@@ -1,10 +1,10 @@
 // Emoji search by meaning: every emoji has a list of related words, so "deploy" finds a rocket and "lol" a laughing
-// face. Kept free of `hs` so it can be tested with Node.
+// face. Kept free of `hs` so it can be tested outside Hammerspoon.
 
-import data from "./emoji-data.json" with { type: "json" };
+import type { Usage } from "../usage.ts";
+import data from "./data.json" with { type: "json" };
 
 export type Emoji = { emoji: string; name: string; words: string[] };
-export type EmojiUsage = Record<string, { count: number; lastUsed: number }>;
 
 // Roughly the most used ones. They come first when nothing has been typed, and win when a word fits many emoji.
 const POPULAR = [
@@ -95,7 +95,6 @@ function terms(emoji: string, name: string, shared: string[], others: string[]) 
 
 let index: Indexed[] | null = null;
 
-/** Built when first needed. */
 const emojis = () =>
 	(index ??= (data as [string, string, string[], string[]][]).map(([emoji, name, shared, others]) => ({
 		emoji,
@@ -119,13 +118,13 @@ function scoreWord(word: string, wordStem: string, { terms }: Indexed) {
 	return best;
 }
 
-function bonus(emoji: string, usage: EmojiUsage) {
+function bonus(emoji: string, usage: Usage) {
 	const used = Math.min(MAX_USE_BONUS, (usage[emoji]?.count ?? 0) * 4);
 	return used + (popularity.get(plain(emoji)) ?? 0) * POPULAR_BONUS;
 }
 
 /** The best matches first. An empty query gives the ones used most, then popular ones, then the rest. */
-export function searchEmoji(query: string, usage: EmojiUsage, limit: number): Emoji[] {
+export function searchEmoji(query: string, usage: Usage, limit: number): Emoji[] {
 	const text = query.toLowerCase().replaceAll("’", "'").replaceAll("_", " ").trim();
 	if (text === "") {
 		const order = ({ emoji }: Emoji) => (usage[emoji] ? 1000 + usage[emoji].count : (popularity.get(plain(emoji)) ?? 0));

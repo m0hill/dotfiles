@@ -13,7 +13,10 @@ function compile() {
 	if (!bun) return "Bun is not installed";
 	let output = "";
 	const args = ["build", `${CONFIG_DIR}/src/main.ts`, "--target=node", "--format=cjs", `--outfile=${OUTPUT}`];
-	const task = hs.task.create(bun, args, null, null, (_stream, data) => {
+	const report = (exitCode) => {
+		if (exitCode !== 0) console.error(output);
+	};
+	const task = hs.task.create(bun, args, report, null, (_stream, data) => {
 		output += data;
 	});
 	task.workingDirectory = CONFIG_DIR;
@@ -22,10 +25,7 @@ function compile() {
 		task.terminate();
 		return "Bun took too long";
 	}
-	if (task.terminationStatus === 0) return null;
-	// The output arrives after this returns, so log it once it has.
-	hs.timer.doAfter(0.5, () => console.error(output));
-	return "The source has a mistake. See the Console.";
+	return task.terminationStatus === 0 ? null : "The source has a mistake. See the Console.";
 }
 
 const failure = compile();

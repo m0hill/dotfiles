@@ -10,11 +10,7 @@ private let modelVersion: AsrModelVersion = .ultra
 
 struct HelperResponse: Encodable {
 	let ok: Bool
-	let helperReady: Bool
 	let modelAvailable: Bool
-	let cacheRoot: String
-	let modelPath: String?
-	let message: String?
 	let text: String?
 	let error: String?
 }
@@ -40,7 +36,6 @@ enum HelperError: LocalizedError {
 	case unsupportedPlatform
 	case modelMissing
 	case modelNotUsable(String)
-	case emptyTranscript
 	case unsupportedAudioFormat(String)
 
 	var errorDescription: String? {
@@ -52,11 +47,9 @@ enum HelperError: LocalizedError {
 		case .unsupportedPlatform:
 			return "Parakeet requires Apple Silicon on macOS 14+."
 		case .modelMissing:
-			return "Parakeet Ultra model missing. Open the STT menu and click Download Model."
+			return "Parakeet Ultra model missing. Choose Download Model in the Dictation menu."
 		case let .modelNotUsable(message):
 			return message
-		case .emptyTranscript:
-			return "No speech detected in audio."
 		case let .unsupportedAudioFormat(message):
 			return message
 		}
@@ -162,23 +155,23 @@ struct SttHelper {
 
 		switch command {
 		case "status":
-			log("status requested path=\(reportedModelPath().path)")
-			return statusResponse(message: modelAvailable() ? "Ready" : "Model missing")
+			log("status requested path=\(modelDirectory().path)")
+			return statusResponse()
 		case "download":
 			if modelAvailable() {
-				log("download skipped existing=\(preferredModelDirectory().path)")
-				return statusResponse(message: "Model already downloaded")
+				log("download skipped existing=\(modelDirectory().path)")
+				return statusResponse()
 			}
-			let target = preferredModelDirectory()
+			let target = modelDirectory()
 			log("download start target=\(target.path)")
 			_ = try await AsrModels.download(to: target, version: modelVersion)
 			guard modelAvailable() else {
 				throw HelperError.modelNotUsable("Model download finished, but STT could not find the model files.")
 			}
 			log("download finished path=\(target.path)")
-			return statusResponse(message: "Model downloaded")
+			return statusResponse()
 		case "delete":
-			let target = preferredModelDirectory()
+			let target = modelDirectory()
 			if modelAvailable() {
 				log("delete start path=\(target.path)")
 				try FileManager.default.removeItem(at: target)
@@ -186,17 +179,17 @@ struct SttHelper {
 			} else {
 				log("delete skipped missing=\(target.path)")
 			}
-			return statusResponse(message: "Model deleted")
+			return statusResponse()
 		case "transcribe":
 			let inputPath = try parseInputPath(arguments: Array(arguments.dropFirst()))
 			guard modelAvailable() else {
 				throw HelperError.modelMissing
 			}
-			let modelDirectory = preferredModelDirectory()
-			log("transcribe start input=\(inputPath.path) modelPath=\(modelDirectory.path)")
+			let directory = modelDirectory()
+			log("transcribe start input=\(inputPath.path) modelPath=\(directory.path)")
 
 			let loadStarted = ContinuousClock.now
-			let models = try await AsrModels.load(from: modelDirectory, version: modelVersion)
+			let models = try await AsrModels.load(from: directory, version: modelVersion)
 			let manager = AsrManager(config: .default)
 			try await manager.loadModels(models)
 			log("model ready loadDuration=\(ContinuousClock.now - loadStarted)")
@@ -216,10 +209,7 @@ struct SttHelper {
 			let result = try await manager.transcribe(prepared.url, decoderState: &decoderState)
 			log("transcribe finished duration=\(ContinuousClock.now - transcribeStarted)")
 			let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-			guard !text.isEmpty else {
-				throw HelperError.emptyTranscript
-			}
-			return statusResponse(message: "Transcription complete", text: text)
+			return statusResponse(text: text)
 		default:
 			throw HelperError.invalidCommand
 		}
@@ -256,49 +246,23 @@ struct SttHelper {
 		runtimeRoot().appendingPathComponent("cache", isDirectory: true)
 	}
 
-	private static func expectedModelPath() -> URL {
-		preferredModelDirectory()
-	}
-
-	private static func preferredModelDirectory() -> URL {
+	private static func modelDirectory() -> URL {
 		let defaultDirectory = AsrModels.defaultCacheDirectory(for: modelVersion)
 		return cacheRoot()
 			.appendingPathComponent("FluidAudio/Models", isDirectory: true)
 			.appendingPathComponent(defaultDirectory.lastPathComponent, isDirectory: true)
 	}
 
-	private static func reportedModelPath() -> URL {
-		preferredModelDirectory()
-	}
-
 	private static func modelAvailable() -> Bool {
-		AsrModels.modelsExist(at: preferredModelDirectory(), version: modelVersion)
+		AsrModels.modelsExist(at: modelDirectory(), version: modelVersion)
 	}
 
-	private static func statusResponse(message: String, text: String? = nil) -> HelperResponse {
-		HelperResponse(
-			ok: true,
-			helperReady: true,
-			modelAvailable: modelAvailable(),
-			cacheRoot: cacheRoot().path,
-			modelPath: reportedModelPath().path,
-			message: message,
-			text: text,
-			error: nil
-		)
+	private static func statusResponse(text: String? = nil) -> HelperResponse {
+		HelperResponse(ok: true, modelAvailable: modelAvailable(), text: text, error: nil)
 	}
 
 	private static func errorResponse(_ message: String) -> HelperResponse {
-		HelperResponse(
-			ok: false,
-			helperReady: isSupportedPlatform(),
-			modelAvailable: modelAvailable(),
-			cacheRoot: cacheRoot().path,
-			modelPath: reportedModelPath().path,
-			message: nil,
-			text: nil,
-			error: message
-		)
+		HelperResponse(ok: false, modelAvailable: modelAvailable(), text: nil, error: message)
 	}
 
 	private static func emit(_ response: HelperResponse) {

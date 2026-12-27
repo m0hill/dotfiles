@@ -1,6 +1,7 @@
 // Halves or full on the big screen, always full on the laptop.
 
 import type { ModuleDefinition } from "../types.ts";
+
 // Apps such as terminals snap to their own size increments, so frames only match approximately.
 const TOLERANCE = 20;
 // Wait for a window to stop moving, and the mouse to be released, before making it full.
@@ -8,11 +9,9 @@ const SETTLE_SECONDS = 0.3;
 // macOS moves windows off a disconnected screen after it announces the change.
 const SCREEN_CHANGE_SECONDS = 1;
 
-export type Slot = "full" | "left" | "right";
-
 const SLOTS = ["full", "left", "right"] as const;
+type Slot = (typeof SLOTS)[number];
 
-/** The built-in screen, and the largest external one. */
 function screens() {
 	const all = hs.screen.all();
 	const area = (screen: HSScreen) => screen.fullFrame.w * screen.fullFrame.h;
@@ -44,38 +43,10 @@ export default {
 	description: "Halves or full on the big screen, always full on the laptop",
 	enabledByDefault: true,
 	needsAccessibility: true,
-	hotkeys: [
-		{
-			action: "full",
-			title: "Full",
-			default: { mods: ["ctrl", "alt"], key: "return" },
-		},
-		{
-			action: "left",
-			title: "Big Screen, Left Half",
-			default: { mods: ["ctrl", "alt"], key: "left" },
-		},
-		{
-			action: "right",
-			title: "Big Screen, Right Half",
-			default: { mods: ["ctrl", "alt"], key: "right" },
-		},
-		{
-			action: "up",
-			title: "Move to Big Screen",
-			default: { mods: ["ctrl", "alt"], key: "up" },
-		},
-		{
-			action: "down",
-			title: "Move to Laptop",
-			default: { mods: ["ctrl", "alt"], key: "down" },
-		},
-	],
-	create() {
-		let filter: HSWindowFilter | null = null;
-		let screenTimer: HSTimer | null = null;
+	start(context) {
+		const filter = hs.windowfilter.create() as HSWindowFilter;
+		const screenTimer = context.timer();
 		const settling: Map<number, HSTimer> = new Map();
-		/** Where each window last was on the big screen */
 		const lastBigSlot: Map<number, Slot> = new Map();
 
 		function place(win: HSWindow, screen: HSScreen, slot: Slot) {
@@ -87,16 +58,10 @@ export default {
 			win.moveAndResize(target, 0);
 		}
 
-		const onFocusedWindow = (action: (win: HSWindow) => void) => () => {
-			const win = hs.window.focusedWindow();
-			if (win && eligible(win)) action(win);
-		};
-
-		const half = (slot: Slot) =>
-			onFocusedWindow((win) => {
-				const { big } = screens();
-				if (big && isOn(win, big)) place(win, big, slot);
-			});
+		function placeHalf(win: HSWindow, slot: Slot) {
+			const { big } = screens();
+			if (big && isOn(win, big)) place(win, big, slot);
+		}
 
 		function fillIfOnLaptop(win: HSWindow | null) {
 			if (!win) return;
@@ -120,51 +85,37 @@ export default {
 			lastBigSlot.delete(win.id);
 		}
 
-		function screensChanged() {
-			screenTimer?.stop();
-			screenTimer = hs.timer.doAfter(SCREEN_CHANGE_SECONDS, () => filter?.windows().forEach(fillIfOnLaptop));
-		}
+		const fillLaptop = () => filter.windows().forEach(fillIfOnLaptop);
 
-		return {
-			start() {
-				filter = hs.windowfilter.create() as HSWindowFilter;
-				filter.on("windowCreated", fillIfOnLaptop);
-				filter.on("windowMoved", fillIfOnLaptop);
-				filter.on("windowUnminimized", fillIfOnLaptop);
-				filter.on("windowDestroyed", forget);
-				hs.screen.on("change", screensChanged);
-				filter.windows().forEach(fillIfOnLaptop);
-			},
-			stop() {
-				hs.screen.off("change", screensChanged);
-				screenTimer?.stop();
-				filter?.off("windowCreated", fillIfOnLaptop);
-				filter?.off("windowMoved", fillIfOnLaptop);
-				filter?.off("windowUnminimized", fillIfOnLaptop);
-				filter?.off("windowDestroyed", forget);
-				filter = null;
-				for (const timer of settling.values()) timer.stop();
-				settling.clear();
-				lastBigSlot.clear();
-			},
-			actions: {
-				full: onFocusedWindow((win) => {
-					if (win.screen) place(win, win.screen, "full");
-				}),
-				left: half("left"),
-				right: half("right"),
-				up: onFocusedWindow((win) => {
-					const { laptop, big } = screens();
-					if (big && isOn(win, laptop)) place(win, big, lastBigSlot.get(win.id) ?? "full");
-				}),
-				down: onFocusedWindow((win) => {
-					const { laptop, big } = screens();
-					if (!laptop || !big || !isOn(win, big)) return;
-					const slot = SLOTS.find((name) => near(win.frame, slotFrame(big, name)));
-					if (slot) lastBigSlot.set(win.id, slot);
-					place(win, laptop, "full");
-				}),
-			},
-		};
+		context.onEnd(() => settling.forEach((timer) => timer.stop()));
+		context.listen(filter, "windowCreated", fillIfOnLaptop);
+		context.listen(filter, "windowMoved", fillIfOnLaptop);
+		context.listen(filter, "windowUnminimized", fillIfOnLaptop);
+		context.listen(filter, "windowDestroyed", forget);
+		context.listen(hs.screen, "change", () => screenTimer.after(SCREEN_CHANGE_SECONDS, fillLaptop));
+		fillLaptop();
+
+		const shortcut = (id: string, title: string, key: string, action: (win: HSWindow) => void) =>
+			context.shortcut({ id, title, default: { mods: ["ctrl", "alt"], key } }, () => {
+				const win = hs.window.focusedWindow();
+				if (win && eligible(win)) action(win);
+			});
+
+		shortcut("full", "Full", "return", (win) => {
+			if (win.screen) place(win, win.screen, "full");
+		});
+		shortcut("left", "Big Screen, Left Half", "left", (win) => placeHalf(win, "left"));
+		shortcut("right", "Big Screen, Right Half", "right", (win) => placeHalf(win, "right"));
+		shortcut("up", "Move to Big Screen", "up", (win) => {
+			const { laptop, big } = screens();
+			if (big && isOn(win, laptop)) place(win, big, lastBigSlot.get(win.id) ?? "full");
+		});
+		shortcut("down", "Move to Laptop", "down", (win) => {
+			const { laptop, big } = screens();
+			if (!laptop || !big || !isOn(win, big)) return;
+			const slot = SLOTS.find((name) => near(win.frame, slotFrame(big, name)));
+			if (slot) lastBigSlot.set(win.id, slot);
+			place(win, laptop, "full");
+		});
 	},
 } satisfies ModuleDefinition;

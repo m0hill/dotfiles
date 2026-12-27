@@ -3,12 +3,13 @@
 import type { ModuleDefinition } from "../types.ts";
 import { HOME, abbreviate, basename, expand } from "../lib/files.ts";
 import { hud } from "../lib/hud.ts";
+import { showInFinder } from "../lib/macos.ts";
 import { notify, notifyError } from "../lib/notify.ts";
 
 // Hammerspoon starts with macOS's minimal PATH, so include the usual tool locations.
 const PATH = [`${HOME}/.local/share/mise/shims`, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(":");
 
-export type Script = { name: string; path: string };
+type Script = { name: string; path: string };
 
 const DEFAULT_SCRIPTS: Script[] = [{ name: "Paper", path: "~/projects/paper/paper.sh" }];
 
@@ -18,11 +19,11 @@ export default {
 	symbol: "terminal",
 	description: "Runs scripts from the menu, one at a time",
 	enabledByDefault: true,
-	create(context) {
+	start(context) {
 		let current: { script: Script; task: HSTask; cancelled: boolean } | null = null;
 		const lastResults: Map<string, string> = new Map();
 
-		const scripts = (): Script[] => context.get("scripts", DEFAULT_SCRIPTS);
+		const scripts = context.setting("scripts", DEFAULT_SCRIPTS);
 
 		function run(script: Script) {
 			if (current) return;
@@ -83,7 +84,7 @@ export default {
 				.defaultPath(HOME)
 				.onSelection((path) => {
 					if (typeof path !== "string") return;
-					if (scripts().some((script) => expand(script.path) === path)) {
+					if (scripts.value.some((script) => expand(script.path) === path)) {
 						hud.warn("Already in the list", basename(path));
 						return;
 					}
@@ -94,7 +95,7 @@ export default {
 						.buttons(["Add", "Cancel"])
 						.onButton((button, text) => {
 							const name = text.trim();
-							if (button === 0 && name) context.set("scripts", [...scripts(), { name, path: abbreviate(path) }]);
+							if (button === 0 && name) scripts.value = [...scripts.value, { name, path: abbreviate(path) }];
 						})
 						.show();
 				})
@@ -107,11 +108,7 @@ export default {
 				.informativeText("This removes it from the menu. The script file is kept.")
 				.buttons(["Remove", "Cancel"])
 				.onButton((button) => {
-					if (button !== 0) return;
-					context.set(
-						"scripts",
-						scripts().filter((other) => other.path !== script.path),
-					);
+					if (button === 0) scripts.value = scripts.value.filter((other) => other.path !== script.path);
 				})
 				.show();
 		}
@@ -131,10 +128,7 @@ export default {
 							},
 					{
 						title: "Show in Finder",
-						fn: () =>
-							void hs.task
-								.runAsync("/usr/bin/open", ["-R", expand(script.path)])
-								.catch((error) => notifyError(script.name, error)),
+						fn: () => showInFinder(expand(script.path)),
 					},
 					{ title: "-" },
 					{ title: "Remove…", disabled: isCurrent, fn: () => remove(script) },
@@ -142,17 +136,17 @@ export default {
 			};
 		}
 
+		context.onEnd(() => {
+			const task = current?.task;
+			current = null;
+			task?.terminateProcessGroup();
+		});
+
 		return {
-			start() {},
-			stop() {
-				const task = current?.task;
-				current = null;
-				task?.terminateProcessGroup();
-			},
 			status: () => (current ? `running ${current.script.name}` : null),
 			menu: () => [
-				...scripts().map(scriptMenu),
-				...(scripts().length > 0 ? [{ title: "-" }] : []),
+				...scripts.value.map(scriptMenu),
+				...(scripts.value.length > 0 ? [{ title: "-" }] : []),
 				{ title: "Add Script…", fn: add },
 			],
 		};

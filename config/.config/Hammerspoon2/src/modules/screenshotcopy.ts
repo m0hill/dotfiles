@@ -2,6 +2,7 @@
 
 import type { ModuleDefinition } from "../types.ts";
 import { HOME, abbreviate, basename, expand, readBytes } from "../lib/files.ts";
+import { readPreference } from "../lib/macos.ts";
 import { notifyError } from "../lib/notify.ts";
 
 // screencapture marks its files with this, whatever they are named
@@ -12,11 +13,8 @@ const RECENT_SECONDS = 15;
 const POLL_SECONDS = 0.05;
 
 async function screenshotFolder() {
-	const configured = await hs.task
-		.runAsync("/usr/bin/defaults", ["read", "com.apple.screencapture", "location"], { timeout: 5 })
-		.then((result) => result.stdout.trim())
-		.catch(() => ""); // exits 1 when the default location is in use
-	return configured === "" ? `${HOME}/Desktop` : expand(configured).replace(/\/+$/, "");
+	const configured = await readPreference("com.apple.screencapture", "location");
+	return configured ? expand(configured).replace(/\/+$/, "") : `${HOME}/Desktop`;
 }
 
 function isNewScreenshot(path: string) {
@@ -33,12 +31,10 @@ export default {
 	symbol: "camera.viewfinder",
 	description: "Copies new screenshots to the clipboard",
 	enabledByDefault: true,
-	create() {
-		let watcher: HSPathWatcher | null = null;
+	start(context) {
+		const pollTimer = context.timer();
 		let folder: string | null = null;
-		let generation = 0;
-		let pollTimer: HSTimer | null = null;
-		/** The folder's modification date and contents when it was last listed */
+		let stopWatching = () => {};
 		let listedAt: number | undefined;
 		let listed: Set<string> = new Set();
 		const copied: Set<string> = new Set();
@@ -65,7 +61,6 @@ export default {
 			copy(path);
 		}
 
-		/** Looks for new files, listing the folder only if it changed. */
 		function scan() {
 			if (!folder) return;
 			const modified = hs.fs.attributes(folder)?.modificationDate;
@@ -83,38 +78,28 @@ export default {
 			for (const path of paths) consider(path);
 		}
 
-		async function watch() {
-			unwatch();
-			const current = generation;
+		/** Watches the folder chosen in the Screenshot app, if that isn't the one being watched already. */
+		async function followFolder() {
 			const next = await screenshotFolder();
-			if (current !== generation) return; // stopped or restarted meanwhile
+			if (!context.isActive() || next === folder) return;
 			folder = next;
+			stopWatching();
+			listedAt = hs.fs.attributes(next)?.modificationDate;
+			listed = new Set(hs.fs.list(next) ?? []);
+			// Also notices a missing folder once it is back, such as one on a drive.
+			pollTimer.every(POLL_SECONDS, scan);
 			if (!hs.fs.isDirectory(next)) {
 				notifyError("Screenshot folder is missing", abbreviate(next));
 				return;
 			}
-			listedAt = hs.fs.attributes(next)?.modificationDate;
-			listed = new Set(hs.fs.list(next) ?? []);
-			watcher = hs.fs.createPathWatcher(next).setCallback(changed).start();
-			pollTimer = hs.timer.doEvery(POLL_SECONDS, scan);
+			const watcher = hs.fs.createPathWatcher(next).setCallback(changed).start();
+			stopWatching = context.onEnd(() => watcher.destroy());
 		}
 
-		function unwatch() {
-			generation += 1;
-			watcher?.destroy();
-			watcher = null;
-			pollTimer?.stop();
-			pollTimer = null;
-			copied.clear();
-		}
+		followFolder();
 
 		return {
-			start: watch,
-			stop: unwatch,
-			async prepareMenu() {
-				// Follow the folder if it was changed in the Screenshot app.
-				if ((await screenshotFolder()) !== folder) await watch();
-			},
+			prepareMenu: followFolder,
 			menu: () => [
 				{
 					title: `Open ${folder ? abbreviate(folder) : "Folder"}`,

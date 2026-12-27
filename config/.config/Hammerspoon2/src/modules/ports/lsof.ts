@@ -1,4 +1,4 @@
-// Parses `lsof -F pcn` output. Kept free of `hs` so it can be tested with Node.
+// Parses `lsof -F pcn` output. Kept free of `hs` so it can be tested outside Hammerspoon.
 
 export type Listener = {
 	pid: string;

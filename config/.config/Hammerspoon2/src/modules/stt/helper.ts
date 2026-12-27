@@ -10,13 +10,11 @@ export type HelperResult = {
 	ok: boolean;
 	text?: string;
 	error?: string;
-	helperReady?: boolean;
 	modelAvailable?: boolean;
 };
 
 const missing = (): HelperResult => ({
 	ok: false,
-	helperReady: false,
 	modelAvailable: false,
 	error: "stt-helper is not installed",
 });

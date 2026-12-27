@@ -1,5 +1,7 @@
 // One heads-up display shared by every module, for feedback that doesn't belong in Notification Center.
 
+import { screenFrame } from "./macos.ts";
+
 /**
  * `glyph` (a character) or `symbol` (an SF Symbol) fills the badge. `level`, from 0 to 1, draws a bar in
  * place of the subtitle. `seconds: null` keeps the HUD up until hide().
@@ -169,7 +171,6 @@ function layout(view: HUDView) {
 	return { elements, width: width + MARGIN * 2 };
 }
 
-/** Fades the ring around the badge in and out until the HUD shows something else. */
 async function pulse(id: number, dim: boolean) {
 	if (id !== pulseID || !canvas) return;
 	const target = canvas;
@@ -192,7 +193,7 @@ function show(view: HUDView) {
 
 	const { elements, width } = layout(view);
 	const height = HEIGHT + MARGIN * 2;
-	const screen = (hs.screen.main() ?? hs.screen.all()[0]).frame;
+	const screen = screenFrame();
 	canvas.replaceElements(elements);
 	canvas.setFrame({
 		x: Math.round(screen.x + (screen.w - width) / 2),

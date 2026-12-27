@@ -1,9 +1,13 @@
 // Synced lyrics for the song playing in Spotify, in an overlay that can be dragged anywhere.
 
 import type { ModuleDefinition } from "../../types.ts";
+import { screenFrame } from "../../lib/macos.ts";
+import { isSpotifyRunning, tellSpotify } from "../../lib/spotify.ts";
 import { lineAt, parseLRC, type Line } from "./lrc.ts";
 
-export type Track = {
+type Frame = { x: number; y: number; w: number; h: number };
+
+type Track = {
 	name: string;
 	artist: string;
 	playing: boolean;
@@ -11,7 +15,6 @@ export type Track = {
 	at: number;
 };
 
-const SPOTIFY = "com.spotify.client";
 const SPOTIFY_EVENT = "com.spotify.client.PlaybackStateChanged";
 const SIZE = { w: 600, h: 170 };
 const [MIN_SCALE, MAX_SCALE, SCALE_STEP] = [0.6, 4, 0.1];
@@ -20,10 +23,8 @@ const RESYNC_SECONDS = 10;
 const LINE_FADE_SECONDS = 0.25;
 
 const TRACK_SCRIPT = `
-tell application "Spotify"
 	if player state is stopped then return {"", "", "stopped", 0}
-	return {name of current track, artist of current track, player state as string, player position}
-end tell`;
+	return {name of current track, artist of current track, player state as string, player position}`;
 
 // Element positions in the canvas
 const [INFO, CURRENT, NEXT] = [1, 2, 3];
@@ -34,23 +35,22 @@ export default {
 	symbol: "music.note.list",
 	description: "Synced lyrics for the song playing in Spotify",
 	enabledByDefault: false,
-	create(context) {
+	start(context) {
 		let canvas: HSCanvas | null = null;
 		let track: Track | null = null;
 		let song: string | null = null;
 		let lines: Line[] = [];
 		let message = "";
 		let shownLine: string | null = null;
-		let lineTimer: HSTimer | null = null;
-		let resyncTimer: HSTimer | null = null;
-		let dragTap: HSEventTap | null = null;
-		let stopped = true;
+		let endDrag = () => {};
+		const lineTimer = context.timer();
+		const resyncTimer = context.timer();
+		const visible = context.setting("visible", true);
+		const scale = context.setting("scale", 1);
+		const savedFrame = context.setting<Frame | null>("frame", null);
 
-		const visible = () => context.get("visible", true);
-		const scale = () => context.get("scale", 1);
-
-		function frame(): { x: number; y: number; w: number; h: number } {
-			const saved = context.get("frame", null as { x: number; y: number; w: number; h: number } | null);
+		function frame(): Frame {
+			const saved = savedFrame.value;
 			const onScreen =
 				saved &&
 				hs.screen.all().some(({ frame: screen }) => {
@@ -58,8 +58,8 @@ export default {
 					return x >= screen.x && x <= screen.x + screen.w && y >= screen.y && y <= screen.y + screen.h;
 				});
 			if (saved && onScreen) return saved;
-			const screen = (hs.screen.main() ?? hs.screen.all()[0]).frame;
-			const [w, h] = [SIZE.w * scale(), SIZE.h * scale()];
+			const screen = screenFrame();
+			const [w, h] = [SIZE.w * scale.value, SIZE.h * scale.value];
 			return {
 				x: screen.x + (screen.w - w) / 2,
 				y: screen.y + screen.h - h - 100,
@@ -69,7 +69,7 @@ export default {
 		}
 
 		function createCanvas(): HSCanvas {
-			const size = scale();
+			const size = scale.value;
 			const text = {
 				type: "text",
 				text: "",
@@ -121,10 +121,9 @@ export default {
 		function startDrag(target: HSCanvas) {
 			const start = target.frame();
 			const from = hs.eventtap.mouseLocation();
-			const { leftMouseDragged, leftMouseUp } = hs.eventtap.eventTypes;
 			endDrag();
-			dragTap = hs.eventtap.addWatcher(
-				[leftMouseDragged, leftMouseUp],
+			endDrag = context.watchEvents(
+				["leftMouseDragged", "leftMouseUp"],
 				(event) => {
 					const now = hs.eventtap.mouseLocation();
 					const moved = {
@@ -134,25 +133,19 @@ export default {
 					};
 					target.setFrame(moved);
 					if (event.name === "leftMouseUp") {
-						context.set("frame", moved);
+						savedFrame.value = moved;
 						hs.timer.doAfter(0, endDrag);
 					}
 					return undefined;
 				},
-				true,
+				{ listenOnly: true },
 			);
-			dragTap?.start();
 		}
 
-		function endDrag() {
-			if (dragTap) hs.eventtap.removeWatcher(dragTap);
-			dragTap = null;
-		}
-
-		/** Draws the current line, and sets a timer for the next one. */
 		function render() {
-			lineTimer?.stop();
-			if (stopped || !track?.playing || !visible()) {
+			lineTimer.stop();
+			if (!context.isActive()) return;
+			if (!track?.playing || !visible.value) {
 				canvas?.hide(LINE_FADE_SECONDS);
 				return;
 			}
@@ -180,7 +173,7 @@ export default {
 				});
 			}
 			target.show();
-			if (next) lineTimer = hs.timer.doAfter(Math.max(0.05, next.time - position), render);
+			if (next) lineTimer.after(Math.max(0.05, next.time - position), render);
 		}
 
 		async function loadLyrics(current: Track) {
@@ -190,7 +183,7 @@ export default {
 			render();
 			const query = `track_name=${encodeURIComponent(current.name)}&artist_name=${encodeURIComponent(current.artist)}`;
 			const response = await hs.http.get(`https://lrclib.net/api/get?${query}`);
-			if (song !== key) return; // another song started meanwhile
+			if (song !== key) return;
 			if (response.status === 200) {
 				lines = parseLRC(JSON.parse(response.body).syncedLyrics);
 				message = lines.length > 0 ? "" : "No synced lyrics for this song";
@@ -202,11 +195,14 @@ export default {
 		}
 
 		async function sync() {
-			if (stopped) return;
-			const running = hs.application.matchingBundleID(SPOTIFY) !== null;
-			const answer = running ? await hs.osascript.applescript(TRACK_SCRIPT) : null;
-			if (stopped) return;
-			const [name, artist, playerState, position] = answer?.success ? answer.result : ["", "", "stopped", 0];
+			const answer = isSpotifyRunning() ? await tellSpotify(TRACK_SCRIPT) : null;
+			if (!context.isActive()) return;
+			if (answer && !answer.success) {
+				context.log(`Spotify did not answer: ${answer.raw}`);
+				resyncTimer.after(RESYNC_SECONDS, sync);
+				return;
+			}
+			const [name, artist, playerState, position] = answer ? answer.result : ["", "", "stopped", 0];
 			track = name
 				? {
 						name,
@@ -228,72 +224,56 @@ export default {
 				song = next;
 				render();
 			}
-			resyncTimer?.stop();
-			if (track?.playing) resyncTimer = hs.timer.doAfter(RESYNC_SECONDS, sync);
+			resyncTimer.stop();
+			if (track?.playing) resyncTimer.after(RESYNC_SECONDS, sync);
 		}
 
-		/** Resizes the overlay about its centre. */
 		function setScale(value: number) {
 			const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(value * 10) / 10));
 			const old = canvas?.frame() ?? frame();
 			const [w, h] = [SIZE.w * next, SIZE.h * next];
-			context.set("scale", next);
-			context.set("frame", {
-				x: old.x + (old.w - w) / 2,
-				y: old.y + (old.h - h) / 2,
-				w,
-				h,
-			});
+			scale.value = next;
+			savedFrame.value = { x: old.x + (old.w - w) / 2, y: old.y + (old.h - h) / 2, w, h };
 			canvas?.destroy();
 			canvas = null;
 			render();
 		}
 
+		context.onEnd(() => canvas?.destroy());
+		context.listen(hs.distributednotifications, SPOTIFY_EVENT, sync);
+		sync();
+
 		return {
-			start() {
-				stopped = false;
-				hs.distributednotifications.on(SPOTIFY_EVENT, sync);
-				sync();
-			},
-			stop() {
-				stopped = true;
-				hs.distributednotifications.off(SPOTIFY_EVENT, sync);
-				lineTimer?.stop();
-				resyncTimer?.stop();
-				endDrag();
-				canvas?.destroy();
-				canvas = null;
-			},
 			status: () => (track?.playing ? track.name : null),
 			menu: () => [
 				{
 					title: "Show Overlay",
-					checked: visible(),
+					checked: visible.value,
 					fn: () => {
-						context.set("visible", !visible());
+						visible.value = !visible.value;
 						render();
 					},
 				},
 				{ title: "-" },
 				{
 					title: `Larger`,
-					disabled: scale() >= MAX_SCALE,
-					fn: () => setScale(scale() + SCALE_STEP),
+					disabled: scale.value >= MAX_SCALE,
+					fn: () => setScale(scale.value + SCALE_STEP),
 				},
 				{
 					title: `Smaller`,
-					disabled: scale() <= MIN_SCALE,
-					fn: () => setScale(scale() - SCALE_STEP),
+					disabled: scale.value <= MIN_SCALE,
+					fn: () => setScale(scale.value - SCALE_STEP),
 				},
 				{
-					title: `Reset Size (now ${Math.round(scale() * 100)}%)`,
-					disabled: scale() === 1,
+					title: `Reset Size (now ${Math.round(scale.value * 100)}%)`,
+					disabled: scale.value === 1,
 					fn: () => setScale(1),
 				},
 				{
 					title: "Reset Position",
 					fn: () => {
-						context.set("frame", undefined);
+						savedFrame.reset();
 						canvas?.setFrame(frame());
 					},
 				},

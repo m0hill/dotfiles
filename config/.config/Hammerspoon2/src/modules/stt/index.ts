@@ -2,16 +2,21 @@
 
 import type { ModuleDefinition } from "../../types.ts";
 import { hud } from "../../lib/hud.ts";
-import { notify, notifyError, play } from "../../lib/notify.ts";
+import { createLifetime, type Lifetime } from "../../lib/lifetime.ts";
+import { onModifierTap } from "../../lib/modifiertap.ts";
+import { notify, notifyError } from "../../lib/notify.ts";
 import { runHelper, type HelperResult } from "./helper.ts";
 
-export type Trigger = "right_option_only" | "combo";
+type Trigger = "right_option_only" | "combo";
 
-export type Session = {
+/** One dictation. Ending its lifetime stops the programs and removes the recording. */
+type Session = {
+	lifetime: Lifetime;
 	path: string;
 	phase: "recording" | "stopping" | "transcribing";
+	/** Releases what is only needed while recording: Escape and the time limit */
+	endRecording: () => void;
 	recorder: HSTask;
-	limit: HSTimer;
 	helper: ReturnType<typeof runHelper>;
 	helperFailure: string | null;
 };
@@ -30,64 +35,50 @@ export default {
 	description: "Press once to record, again to transcribe locally and paste",
 	enabledByDefault: false,
 	needsAccessibility: true,
-	hotkeys: [
-		{
-			action: "toggle",
-			title: "Start or Stop Dictation",
-			default: { mods: ["alt"], key: "/" },
-		},
-	],
-	create(context) {
+	start(context) {
 		const rec = REC_PATHS.find((path) => hs.fs.exists(path));
 		let session: Session | null = null;
-		let optionTap: HSEventTap | null = null;
-		let escapeTap: HSEventTap | null = null;
+		let stopWatchingOption = () => {};
 		let helperStatus: HelperResult | null = null;
 		let modelJob: { label: string; task: HSTask | null } | null = null;
-		let optionDown = false;
-		let optionUsed = false;
-		let stopped = false;
+		const trigger = context.setting<Trigger>("triggerMode", "right_option_only");
+		const soundEnabled = context.setting("enableSound", true);
 
-		const trigger = (): Trigger => context.get("triggerMode", "right_option_only" as Trigger);
-		const sound = (name: string) => {
-			if (context.get("enableSound", true)) play(name);
-		};
+		/** @param name A system sound, such as "Glass" */
+		function play(name: string) {
+			const sound = soundEnabled.value ? hs.sound.named(name) : null;
+			if (!sound) return;
+			sound.volume = 0.5;
+			sound.play();
+		}
 
 		async function checkHelper() {
 			const result = await runHelper(["status"]).result;
 			if (!modelJob) helperStatus = result;
 		}
 
-		/** Ends a session and removes everything it created. */
 		function release(current: Session) {
 			if (session === current) session = null;
-			current.limit.stop();
-			if (current.recorder.isRunning) current.recorder.terminate();
-			if (current.helper.task?.isRunning) current.helper.task.terminate();
-			if (escapeTap) hs.eventtap.removeWatcher(escapeTap);
-			escapeTap = null;
-			hs.fs.deletePath(current.path);
+			current.lifetime.end();
 		}
 
 		function fail(current: Session, message: string) {
 			release(current);
 			hud.warn("Dictation failed", message);
 			context.log(message);
-			sound("Basso");
+			play("Basso");
 		}
 
 		function cancel() {
 			if (!session) return;
 			release(session);
 			hud.show({ title: "Dictation cancelled", symbol: "mic.slash.fill" });
-			sound("Funk");
+			play("Funk");
 		}
 
 		function recorderStopped(current: Session) {
 			if (session !== current) return;
-			current.limit.stop();
-			if (escapeTap) hs.eventtap.removeWatcher(escapeTap);
-			escapeTap = null;
+			current.endRecording();
 			const size = hs.fs.attributes(current.path)?.size ?? 0;
 			if (current.helperFailure) return fail(current, current.helperFailure);
 			if (size < MIN_BYTES) return fail(current, "The recording is too short");
@@ -99,7 +90,7 @@ export default {
 				pulse: true,
 				seconds: null,
 			});
-			sound("Tink");
+			play("Tink");
 			current.helper.task?.sendInput("transcribe\n");
 		}
 
@@ -117,7 +108,7 @@ export default {
 			hs.pasteboard.writeString(text);
 			hs.eventtap.keyStroke(["cmd"], "v");
 			hud.success("Pasted", text);
-			sound("Glass");
+			play("Glass");
 		}
 
 		function begin() {
@@ -127,29 +118,33 @@ export default {
 				checkHelper();
 				return hud.warn("Dictation isn’t ready", helperStatus?.error ?? "Download the model from the menu");
 			}
-			const path = `${hs.fs.tempDirectory()}dictation-${Date.now()}.wav`;
-			// Start recording before anything else, so the first word isn't lost.
-			const recorder = hs.task.create(rec, [...REC_ARGS, path], () => recorderStopped(current)).start();
-			// The model loads while you talk, then waits to be told that the file is complete.
-			const helper = runHelper(["transcribe", "--input", path, "--wait"]);
-			const limit = hs.timer.doAfter(MAX_RECORDING_SECONDS, finish);
-			const current: Session = {
-				path,
-				phase: "recording",
-				recorder,
-				helper,
-				limit,
-				helperFailure: null,
-			};
-			session = current;
-			helper.result.then((result) => helperFinished(current, result));
-
-			escapeTap = hs.eventtap.addWatcher([hs.eventtap.eventTypes.keyDown], (event) => {
+			const lifetime = createLifetime();
+			const recording = createLifetime();
+			recording.watchEvents(["keyDown"], (event) => {
 				if (event.keyCode !== hs.keycodes.map.escape) return hs.eventtap.emit;
 				hs.timer.doAfter(0, cancel);
 				return hs.eventtap.consume;
 			});
-			escapeTap?.start();
+			const path = `${hs.fs.tempDirectory()}dictation-${Date.now()}.wav`;
+			lifetime.onEnd(() => hs.fs.deletePath(path));
+			// Start recording before anything slow, so the first word isn't lost.
+			const recorder = hs.task.create(rec, [...REC_ARGS, path], () => recorderStopped(current)).start();
+			// The model loads while you talk, then waits to be told that the file is complete.
+			const helper = runHelper(["transcribe", "--input", path, "--wait"]);
+			for (const task of [recorder, helper.task]) lifetime.onEnd(() => task?.isRunning && task.terminate());
+
+			const current: Session = {
+				lifetime,
+				path,
+				phase: "recording",
+				endRecording: lifetime.onEnd(recording.end),
+				recorder,
+				helper,
+				helperFailure: null,
+			};
+			session = current;
+			helper.result.then((result) => helperFinished(current, result));
+			recording.timer().after(MAX_RECORDING_SECONDS, finish);
 			hud.show({
 				title: "Listening…",
 				subtitle: "Esc to cancel",
@@ -158,7 +153,7 @@ export default {
 				pulse: true,
 				seconds: null,
 			});
-			sound("Ping");
+			play("Ping");
 		}
 
 		function finish() {
@@ -172,30 +167,16 @@ export default {
 			else begin();
 		}
 
-		/** A tap of Right Option alone. Any other key or modifier while it is down makes it a normal modifier. */
-		function watchOption(event: HSEventTapEvent) {
-			if (event.name === "keyDown") {
-				optionUsed = true;
-				return undefined;
-			}
-			const others = event.flags.some((flag) => !["alt", "rightAlt", "capslock"].includes(flag));
-			const down = event.flags.includes("rightAlt");
-			if (others) optionUsed = true;
-			if (down === optionDown) return undefined;
-			optionDown = down;
-			if (down) optionUsed = others;
-			else if (!optionUsed) hs.timer.doAfter(0, toggle);
-			return undefined;
-		}
+		const byOption = () => trigger.value === "right_option_only";
+		const shortcut = context.shortcut(
+			{ id: "toggle", title: "Start or Stop Dictation", default: { mods: ["alt"], key: "/" }, enabled: !byOption() },
+			toggle,
+		);
 
-		function watchTrigger() {
-			if (optionTap) hs.eventtap.removeWatcher(optionTap);
-			optionTap = null;
-			if (trigger() !== "right_option_only") return;
-			const { flagsChanged, keyDown } = hs.eventtap.eventTypes;
-			optionTap = hs.eventtap.addWatcher([flagsChanged, keyDown], watchOption, true);
-			if (!optionTap) throw new Error("Could not watch Right Option. Check Accessibility access.");
-			optionTap.start();
+		function applyTrigger() {
+			stopWatchingOption();
+			if (byOption()) stopWatchingOption = onModifierTap(context, "rightAlt", toggle);
+			shortcut.enabled = !byOption();
 		}
 
 		async function changeModel(command: "download" | "delete") {
@@ -213,7 +194,7 @@ export default {
 			});
 			const outcome = await result;
 			modelJob = null;
-			if (stopped) return;
+			if (!context.isActive()) return;
 			helperStatus = outcome;
 			if (!outcome.ok) notifyError("Dictation", outcome.error ?? "The model could not be changed");
 			else notify("Dictation", downloading ? "The model is ready" : "The model was deleted", { seconds: 5 });
@@ -221,35 +202,29 @@ export default {
 
 		const triggerItem = (mode: Trigger, title: string) => ({
 			title,
-			checked: trigger() === mode,
+			checked: trigger.value === mode,
 			fn: () => {
-				context.set("triggerMode", mode);
-				watchTrigger();
-				context.rebindHotkeys();
+				trigger.value = mode;
+				applyTrigger();
 			},
 		});
 
+		context.onEnd(() => {
+			modelJob?.task?.terminate();
+			if (!session) return;
+			release(session);
+			hud.hide();
+		});
+		applyTrigger();
+		checkHelper();
+
 		return {
-			start() {
-				watchTrigger();
-				checkHelper();
-			},
-			stop() {
-				stopped = true;
-				if (session) {
-					release(session);
-					hud.hide();
-				}
-				if (optionTap) hs.eventtap.removeWatcher(optionTap);
-				optionTap = null;
-				modelJob?.task?.terminate();
-			},
 			status() {
 				if (session) return session.phase === "transcribing" ? "transcribing" : "recording";
 				if (modelJob) return modelJob.label.toLowerCase();
 				if (!helperStatus) return "checking";
 				if (!helperStatus.modelAvailable) return helperStatus.error ?? "model missing";
-				if (trigger() === "right_option_only" && hs.eventtap.isSecureInputEnabled()) return "blocked by a password field";
+				if (byOption() && hs.eventtap.isSecureInputEnabled()) return "blocked by a password field";
 				return "ready";
 			},
 			menu: () => [
@@ -262,8 +237,10 @@ export default {
 				triggerItem("combo", "Trigger with a Shortcut"),
 				{
 					title: "Play Sounds",
-					checked: context.get("enableSound", true),
-					fn: () => context.set("enableSound", !context.get("enableSound", true)),
+					checked: soundEnabled.value,
+					fn: () => {
+						soundEnabled.value = !soundEnabled.value;
+					},
 				},
 				{ title: "-" },
 				helperStatus?.modelAvailable
@@ -278,8 +255,6 @@ export default {
 							fn: () => void changeModel("download"),
 						},
 			],
-			usesHotkey: () => trigger() === "combo",
-			actions: { toggle },
 		};
 	},
 } satisfies ModuleDefinition;

@@ -1,6 +1,8 @@
 // Small versions of the images in the clipboard history. Shrinking one takes about 20 ms, so they are made ahead of
 // time, one per timer tick, rather than all at once when the launcher opens.
 
+import type { Lifetime } from "../../../lib/lifetime.ts";
+
 const SIZE = 96;
 const GAP_SECONDS = 0.02;
 
@@ -14,17 +16,17 @@ function shrink(path: string) {
 }
 
 /** @param onLoaded Called once no more are waiting */
-export function createThumbnails(onLoaded: () => void) {
+export function createThumbnails(lifetime: Lifetime, onLoaded: () => void) {
 	const images: Map<string, HSImage | null> = new Map();
 	let waiting: string[] = [];
-	let timer: HSTimer | null = null;
+	const timer = lifetime.timer();
+	let loading = false;
 
 	function loadNext() {
-		timer = null;
 		const path = waiting.shift();
-		if (path === undefined) return;
-		images.set(path, shrink(path));
-		if (waiting.length > 0) timer = hs.timer.doAfter(GAP_SECONDS, loadNext);
+		if (path !== undefined) images.set(path, shrink(path));
+		loading = waiting.length > 0;
+		if (loading) timer.after(GAP_SECONDS, loadNext);
 		else onLoaded();
 	}
 
@@ -36,13 +38,9 @@ export function createThumbnails(onLoaded: () => void) {
 			const wanted = new Set(paths);
 			for (const path of images.keys()) if (!wanted.has(path)) images.delete(path);
 			waiting = [...wanted].filter((path) => !images.has(path));
-			if (waiting.length > 0) timer ??= hs.timer.doAfter(GAP_SECONDS, loadNext);
-		},
-		stop() {
-			timer?.stop();
-			timer = null;
-			waiting = [];
-			images.clear();
+			if (loading || waiting.length === 0) return;
+			loading = true;
+			timer.after(GAP_SECONDS, loadNext);
 		},
 	};
 }

@@ -1,59 +1,69 @@
 // Finds apps, files, clipboard history and emoji from one search field.
 
-import type { ModuleDefinition } from "../../types.ts";
-import { abbreviate } from "../../lib/files.ts";
+import type { Keys, ModuleDefinition } from "../../types.ts";
 import { hud } from "../../lib/hud.ts";
-import { notifyError } from "../../lib/notify.ts";
+import { screenFrame, showInFinder } from "../../lib/macos.ts";
 import { createApps } from "./apps.ts";
-import { createClipboard, imagePath, type Clip } from "./clipboard.ts";
-import { searchEmoji, type Emoji, type EmojiUsage } from "./emoji.ts";
-import { createFileSearch } from "./filesearch.ts";
-import { createPreview } from "./preview.ts";
+import { createClips } from "./clipboard/index.ts";
+import { createPreview, PREVIEW_SPACE } from "./clipboard/preview.ts";
+import { createEmoji } from "./emoji/index.ts";
+import { createFiles } from "./files.ts";
+import { createIcons, type Item, type Row } from "./item.ts";
 import { rank } from "./rank.ts";
-import { createThumbnails } from "./thumbnails.ts";
 
-export type Mode = "all" | "clipboard" | "emoji";
-export type Row = HSChooserChoice & {
-	kind: "app" | "file" | "clip" | "emoji" | "command" | "empty";
-	id: string;
+/** Shortcuts are saved under these names. */
+type Mode = "all" | "clipboard" | "emoji";
+
+const COPY = { title: "Copy", action: "copy" };
+const SHOW = { title: "Show in Finder", action: "show" };
+const DELETE = { title: "Delete from History", action: "delete" };
+
+const MODES: Record<
+	Mode,
+	{
+		title: string;
+		placeholder: string;
+		keys: Keys;
+		/** Shown when nothing matches */
+		nothing?: string;
+		/** Space to leave beside the launcher */
+		beside: number;
+		rowMenu: HSChooserMenuItem[];
+	}
+> = {
+	all: {
+		title: "Open Launcher",
+		placeholder: "Search apps, files and clipboard",
+		keys: { mods: ["cmd"], key: "space" },
+		beside: 0,
+		rowMenu: [COPY, SHOW],
+	},
+	clipboard: {
+		title: "Clipboard History",
+		placeholder: "Search clipboard history",
+		keys: { mods: ["cmd", "shift"], key: "v" },
+		nothing: "No clips found",
+		beside: PREVIEW_SPACE,
+		rowMenu: [COPY, SHOW, { type: "divider" }, DELETE],
+	},
+	emoji: {
+		title: "Emoji",
+		placeholder: "Search emoji by name or meaning",
+		keys: { mods: ["ctrl", "cmd"], key: "space" },
+		nothing: "No matching emoji",
+		beside: 0,
+		rowMenu: [COPY],
+	},
 };
+const MODE_NAMES = Object.keys(MODES) as Mode[];
 
+const EMOJI_PREFIX = ":";
 const MAX_APPS = 12;
 const MAX_CLIPS = 30;
-const MAX_FILES = 20;
-const MAX_EMOJI = 40;
-const MAX_EMOJI_USAGE = 200;
-const EMOJI_ICON_SIZE = 32;
-const EMOJI_WARM_UP_SECONDS = 2;
-const CHOOSER_WIDTH = 640;
-const PREVIEW_WIDTH = 440;
-const PREVIEW_HEIGHT = 525;
-const PREVIEW_GAP = 10;
-const MAX_ROW_TEXT = 120;
-// The app underneath has to get keyboard focus back before it can take ⌘V.
-const PASTE_DELAY_SECONDS = 0.08;
-
-const PLACEHOLDERS: Record<Mode, string> = {
-	all: "Search apps, files and clipboard",
-	clipboard: "Search clipboard history",
-	emoji: "Search emoji by name or meaning",
-};
-
-function age(timestamp: number) {
-	const seconds = Math.max(0, Date.now() / 1000 - timestamp);
-	if (seconds < 60) return "just now";
-	if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-	if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
-	return `${Math.floor(seconds / 86400)} d ago`;
-}
-
-const clipID = (clip: Clip) => clip.imageFile ?? `${clip.type}:${clip.createdAt}:${clip.text.length}`;
-
-const openPath = (path: string) =>
-	hs.task.runAsync("/usr/bin/open", [path]).catch((error) => notifyError("Could not open it", error));
-
-const revealPath = (path: string) =>
-	hs.task.runAsync("/usr/bin/open", ["-R", path]).catch((error) => notifyError("Could not show it", error));
+/** Puts a clip above a file that matches about as well */
+const CLIP_BONUS = 40;
+const WIDTH = 640;
+const MIN_MARGIN = 10;
 
 export default {
 	id: "launcher",
@@ -61,163 +71,66 @@ export default {
 	symbol: "magnifyingglass",
 	description: "Finds apps, files, clipboard history and emoji",
 	enabledByDefault: true,
-	hotkeys: [
-		{
-			action: "open",
-			title: "Open Launcher",
-			default: { mods: ["cmd"], key: "space" },
-		},
-		{
-			action: "clipboard",
-			title: "Clipboard History",
-			default: { mods: ["cmd", "shift"], key: "v" },
-		},
-		{
-			action: "emoji",
-			title: "Emoji",
-			default: { mods: ["ctrl", "cmd"], key: "space" },
-		},
-	],
-	create(context) {
-		const apps = createApps(context);
-		const files = createFileSearch(refreshRows);
-		const clipboard = createClipboard({
-			log: context.log,
-			onChange() {
-				loadThumbnails();
-				refreshRows();
-			},
-		});
-		const thumbnails = createThumbnails(refreshRows);
-		const preview = createPreview();
+	start(context) {
+		const icons = createIcons();
+		const apps = createApps(context, icons);
+		const files = createFiles(context, icons, refreshRows);
+		const clips = createClips(context, icons, refreshRows);
+		const emoji = createEmoji(context, icons);
+		const preview = createPreview(context);
 		let chooser: HSChooser | null = null;
-		let emojiCanvas: HSCanvas | null = null;
-		let warmUpTimer: HSTimer | null = null;
-		let mode: Mode = "all";
+		let openedMode: Mode = "all";
 		let rows: Row[] = [];
-		const icons: Map<string, HSImage | null> = new Map();
 
-		/** The same image object each time, so an unchanged row isn't drawn or reported as a new one. */
-		function icon(key: string, load: () => HSImage | null) {
-			let image = icons.get(key);
-			if (image === undefined) {
-				image = load();
-				icons.set(key, image);
-			}
-			return image ?? undefined;
+		/** Only for someone typing its name, so that scattered letters don't bring it up. */
+		function emojiCommand(text: string): Row[] {
+			const typed = text.trim().toLowerCase();
+			const named = ["search emoji", "emoji", "emoticon", "smiley"].some((name) => name.startsWith(typed));
+			if (typed.length < 2 || !named) return [];
+			const choose = () => void hs.timer.doAfter(0, () => toggle("emoji")); // once this one has closed
+			return [
+				{
+					id: "command:emoji",
+					text: "Search Emoji",
+					subText: `Or type ${EMOJI_PREFIX} first`,
+					image: icons("command:emoji", () => HSImage.fromSymbol("face.smiling")),
+					choose,
+					chooseAlternate: choose,
+				},
+			];
 		}
 
-		const loadThumbnails = () => thumbnails.keep(clipboard.all().flatMap((clip) => imagePath(clip) ?? []));
-
-		function clipIcon(clip: Clip) {
-			const path = imagePath(clip);
-			if (path) return thumbnails.get(path) ?? icon("photo", () => HSImage.fromSymbol("photo"));
-			if (clip.type === "files" && clip.paths) {
-				const [first] = clip.paths;
-				return icon(first, () => HSImage.iconForFile(first));
-			}
-			const bundleID = clip.sourceBundleId;
-			return bundleID ? icon(bundleID, () => HSImage.fromAppBundle(bundleID, "doc.on.clipboard")) : undefined;
+		/** What a query looks for, which a prefix can change. */
+		function parse(query: string): { mode: Mode; text: string } {
+			return openedMode === "all" && query.startsWith(EMOJI_PREFIX)
+				? { mode: "emoji", text: query.slice(EMOJI_PREFIX.length) }
+				: { mode: openedMode, text: query };
 		}
 
-		const clipRow = (clip: Clip): Row => ({
-			kind: "clip",
-			id: clipID(clip),
-			text: clip.text
-				.slice(0, MAX_ROW_TEXT * 4)
-				.replace(/\s+/g, " ")
-				.trim()
-				.slice(0, MAX_ROW_TEXT),
-			subText: [clip.source, age(clip.createdAt)].filter(Boolean).join(" · "),
-			image: clipIcon(clip),
-		});
+		const rowsOf = (matches: { item: Item }[]) => matches.map(({ item }) => item.row());
 
-		const pathRow = (kind: "app" | "file", { title, path }: { title: string; path: string }): Row => ({
-			kind,
-			id: path,
-			text: title,
-			subText: abbreviate(path),
-			image: icon(path, () => HSImage.iconForFile(path)),
-		});
+		const search: Record<Mode, (text: string) => Row[]> = {
+			all(text) {
+				const others = [
+					...rank(text, clips.items(), MAX_CLIPS).map(({ item, score }) => ({ item, score: score + CLIP_BONUS })),
+					...rank(text, files.items(), Infinity),
+				].sort((a, b) => b.score - a.score);
+				// Apps always come first, so a file or clip that appears late can't steal Return.
+				return [...rowsOf(rank(text, apps.items(), MAX_APPS)), ...emojiCommand(text), ...rowsOf(others)];
+			},
+			clipboard: (text) => rowsOf(rank(text, clips.items(), Infinity)),
+			emoji: emoji.rows,
+		};
 
-		const emojiUsage = (): EmojiUsage => context.get("emojiUsage", {});
-
-		/** Reuses one canvas, because creating one takes longer than drawing on it. */
-		function drawEmoji(emoji: string) {
-			const [w, h] = [EMOJI_ICON_SIZE, EMOJI_ICON_SIZE];
-			emojiCanvas ??= hs.canvas.create({ x: 0, y: 0, w, h });
-			emojiCanvas.replaceElements([
-				{ type: "text", text: emoji, textSize: w * 0.78, textAlignment: "center", frame: { x: 0, y: 0, w, h } },
-			]);
-			return emojiCanvas.imageFromCanvas();
+		function choices(query: string): HSChooserChoice[] {
+			const { mode, text } = parse(query);
+			rows = search[mode](text);
+			const { nothing } = MODES[mode];
+			if (rows.length === 0 && nothing) return [{ text: nothing, valid: false, contextMenu: false }];
+			return rows.map(({ id, text, subText, image, copy }) => ({ id, text, subText, image, contextMenu: copy !== undefined }));
 		}
 
-		const emojiRow = ({ emoji, name, words }: Emoji): Row => ({
-			kind: "emoji",
-			id: emoji,
-			text: name[0].toUpperCase() + name.slice(1),
-			subText: words.slice(0, 8).join(", "),
-			image: icon(emoji, () => drawEmoji(emoji)),
-		});
-
-		const EMOJI_COMMAND = { title: "Search Emoji", aliases: ["emoji", "emoticon", "smiley"] };
-
-		const commandRow = (): Row => ({
-			kind: "command",
-			id: "emoji",
-			text: EMOJI_COMMAND.title,
-			subText: "Or type : first",
-			image: icon("command:emoji", () => HSImage.fromSymbol("face.smiling")),
-			contextMenu: false,
-		});
-
-		/** What to look for among the emoji, or null when the query is for something else. */
-		function emojiQuery(query: string) {
-			if (mode === "emoji") return query;
-			return mode === "all" && query.startsWith(":") ? query.slice(1) : null;
-		}
-
-		const emptyRow = (text: string): Row => ({ kind: "empty", id: "empty", text, valid: false, contextMenu: false });
-
-		const emojiRows = (query: string) => searchEmoji(query, emojiUsage(), MAX_EMOJI).map(emojiRow);
-
-		function buildRows(query: string) {
-			const wanted = emojiQuery(query);
-			if (wanted !== null) {
-				rows = emojiRows(wanted);
-				if (rows.length === 0) rows = [emptyRow("No matching emoji")];
-				return rows;
-			}
-			const clips = clipboard.all().map((clip) => ({
-				title: `${clip.text} ${clip.source ?? ""}`,
-				hidden: clip.imageText,
-				clip,
-			}));
-			if (mode === "clipboard") {
-				rows = rank(query, clips, clips.length).map(({ item }) => clipRow(item.clip));
-				if (rows.length === 0) {
-					rows = [emptyRow(query.trim() ? "No matching clips" : "Clipboard history is empty")];
-				}
-				return rows;
-			}
-			const appRows = rank(query, apps.all(), MAX_APPS).map(({ item }) => pathRow("app", item));
-			// Apps always come first, so a file or clip that appears late can't steal Return.
-			const others = [
-				...rank(query, clips, MAX_CLIPS).map(({ item, score }) => ({
-					score: score + 40,
-					row: clipRow(item.clip),
-				})),
-				...rank(query, files.results(), MAX_FILES).map(({ item, score }) => ({
-					score,
-					row: pathRow("file", item),
-				})),
-			].sort((a, b) => b.score - a.score);
-			// Not for scattered letters, which score less than this.
-			const [command] = query.trim().length > 1 ? rank(query, [EMOJI_COMMAND], 1) : [];
-			if (command?.score > 7000) appRows.push(commandRow());
-			rows = [...appRows, ...others.map(({ row }) => row)];
-			return rows;
-		}
+		const rowOf = (choice: HSChooserChoice | null) => rows.find(({ id }) => id === choice?.id);
 
 		/** Rebuilds the rows after new results, keeping the selection on the row it was on. */
 		function refreshRows() {
@@ -228,97 +141,42 @@ export default {
 			if (row > 0) chooser.selectedRow = row;
 		}
 
-		const clipFor = (row: HSChooserChoice) => clipboard.all().find((clip) => clipID(clip) === row.id);
-
-		function copyClip(clip: Clip) {
-			if (clipboard.write(clip)) return true;
-			hud.warn("Could not copy it", "The clip may have been removed");
-			return false;
+		function choose(choice: HSChooserChoice | null) {
+			const row = rowOf(choice);
+			if (hs.eventtap.currentModifiers().includes("alt")) row?.chooseAlternate();
+			else row?.choose();
 		}
 
-		function paste(clip: Clip) {
-			if (!copyClip(clip)) return;
-			hs.timer.doAfter(PASTE_DELAY_SECONDS, () => hs.eventtap.keyStroke(["cmd"], "v"));
-		}
-
-		/** Types the emoji rather than pasting it, so what is on the clipboard stays. */
-		function insertEmoji(emoji: string) {
-			const entries = Object.entries({
-				...emojiUsage(),
-				[emoji]: { count: (emojiUsage()[emoji]?.count ?? 0) + 1, lastUsed: Math.floor(Date.now() / 1000) },
-			});
-			entries.sort(([, a], [, b]) => b.lastUsed - a.lastUsed);
-			context.set("emojiUsage", Object.fromEntries(entries.slice(0, MAX_EMOJI_USAGE)));
-			hs.timer.doAfter(PASTE_DELAY_SECONDS, () => hs.eventtap.keyStrokes(emoji));
-		}
-
-		/** Return opens or pastes. With Option, it shows the file in Finder, or copies without pasting. */
-		function choose(row: HSChooserChoice | null) {
+		function chooseFromMenu(choice: HSChooserChoice, { action }: HSChooserMenuItem) {
+			const row = rowOf(choice);
 			if (!row) return;
-			const alternate = hs.eventtap.currentModifiers().includes("alt");
-			if (row.kind === "command") {
-				hs.timer.doAfter(0, () => toggle("emoji")); // once this one has closed
-				return;
-			}
-			if (row.kind === "emoji") {
-				if (!alternate) insertEmoji(row.id);
-				else if (hs.pasteboard.writeString(row.id)) hud.success(`${row.id} copied`);
-				return;
-			}
-			if (row.kind === "clip") {
-				const clip = clipFor(row);
-				if (!clip) return;
-				if (!alternate) paste(clip);
-				else if (copyClip(clip)) hud.success("Copied");
-				return;
-			}
-			if (alternate) {
-				revealPath(row.id);
-				return;
-			}
-			if (row.kind === "app") apps.recordUse({ title: row.text, path: row.id });
-			openPath(row.id);
-		}
-
-		function chooseFromMenu(row: HSChooserChoice, item: HSChooserMenuItem) {
-			const clip = row.kind === "clip" ? clipFor(row) : undefined;
-			const path = row.kind === "clip" ? clip && (imagePath(clip) ?? clip.paths?.[0]) : row.kind === "emoji" ? null : row.id;
-			if (item.action === "delete") {
-				if (clip) clipboard.remove(clip);
+			if (action === DELETE.action) {
+				row.remove?.();
 				return;
 			}
 			chooser?.hide();
-			if (item.action === "reveal") {
-				if (path) revealPath(path);
-				else hud.warn("It has no file to show");
-			} else if (clip ? copyClip(clip) : hs.pasteboard.writeString(row.id)) {
-				hud.success(path && !clip ? "Path copied" : "Copied");
-			}
+			if (action === COPY.action) row.copy?.();
+			else if (row.path) showInFinder(row.path);
+			else hud.warn("It has no file to show");
 		}
 
-		function updatePreview(row: HSChooserChoice | null) {
-			const clip = row?.kind === "clip" ? clipFor(row) : undefined;
+		function updatePreview(choice: HSChooserChoice | null) {
+			const clip = rowOf(choice)?.preview;
 			const frame = chooser?.frame;
-			if (!clip || !frame) {
-				preview.hide();
-				return;
-			}
-			const screen = (hs.screen.main() ?? hs.screen.all()[0]).frame;
-			const x = frame.x + frame.w + PREVIEW_GAP;
-			const width = Math.min(PREVIEW_WIDTH, screen.x + screen.w - x - PREVIEW_GAP);
-			const height = Math.min(PREVIEW_HEIGHT, screen.y + screen.h - frame.y - PREVIEW_GAP);
-			preview.show(clip, new HSRect(x, frame.y, width, height));
+			if (clip && frame) preview.show(clip, frame);
+			else preview.hide();
 		}
 
 		function createChooser(): HSChooser {
 			const created = hs.chooser.create();
 			created.visibleRows = 9;
-			created.setChoices(buildRows);
+			created.setChoices(choices);
 			created.onQueryChange = (query) => {
-				if (mode === "all") files.search(query.startsWith(":") ? "" : query);
+				const { mode, text } = parse(query);
+				files.search(mode === "all" ? text : "");
 			};
 			created.onSelect = choose;
-			created.onSelectionChange = (_row, item) => updatePreview(item);
+			created.onSelectionChange = (_row, choice) => updatePreview(choice);
 			created.onContextMenuSelect = chooseFromMenu;
 			created.onHide = () => {
 				preview.hide();
@@ -327,66 +185,46 @@ export default {
 			return created;
 		}
 
-		function toggle(next: Mode) {
+		function toggle(mode: Mode) {
 			chooser ??= createChooser();
 			const wasVisible = chooser.isVisible;
 			if (wasVisible) chooser.hide();
-			if (wasVisible && mode === next) return;
+			if (wasVisible && openedMode === mode) return;
 
-			mode = next;
-			clipboard.check();
+			openedMode = mode;
+			clips.check();
 			apps.refresh();
+			const { placeholder, rowMenu, beside } = MODES[mode];
 			chooser.query = "";
-			chooser.placeholder = PLACEHOLDERS[mode];
-			chooser.contextMenu = [
-				{ title: "Copy", action: "copy" },
-				...(mode === "emoji" ? [] : [{ title: "Show in Finder", action: "reveal" }]),
-				...(mode === "clipboard" ? [{ type: "divider" } as const, { title: "Delete from History", action: "delete" }] : []),
-			];
+			chooser.placeholder = placeholder;
+			chooser.contextMenu = rowMenu;
 
-			const screen = (hs.screen.main() ?? hs.screen.all()[0]).frame;
-			// Clipboard history always has a preview, so centre the two together.
-			const total = mode === "clipboard" ? CHOOSER_WIDTH + PREVIEW_GAP + PREVIEW_WIDTH : CHOOSER_WIDTH;
-			const x = screen.x + Math.max(PREVIEW_GAP, (screen.w - total) / 2);
-			chooser.frame = new HSRect(Math.round(x), Math.round(screen.y + screen.h * 0.18), CHOOSER_WIDTH, 0);
+			const screen = screenFrame();
+			const x = screen.x + Math.max(MIN_MARGIN, (screen.w - WIDTH - beside) / 2);
+			chooser.frame = new HSRect(Math.round(x), Math.round(screen.y + screen.h * 0.18), WIDTH, 0);
 			chooser.show();
 		}
 
+		context.onEnd(() => chooser?.hide());
+		for (const mode of MODE_NAMES) {
+			context.shortcut({ id: mode, title: MODES[mode].title, default: MODES[mode].keys }, () => toggle(mode));
+		}
+
 		return {
-			start() {
-				clipboard.start();
-				loadThumbnails();
-				// Reads the emoji and draws the first ones, so that they open at once.
-				warmUpTimer = hs.timer.doAfter(EMOJI_WARM_UP_SECONDS, () => void emojiRows(""));
-				if (!files.available) context.log("fd is not installed, so files can't be searched");
-			},
-			stop() {
-				chooser?.hide();
-				chooser = null;
-				files.clear();
-				clipboard.stop();
-				thumbnails.stop();
-				preview.destroy();
-				warmUpTimer?.stop();
-				emojiCanvas?.destroy();
-				emojiCanvas = null;
-			},
 			menu: () => [
-				{ title: "Open Launcher", fn: () => toggle("all") },
-				{ title: "Clipboard History", fn: () => toggle("clipboard") },
-				{ title: "Emoji", fn: () => toggle("emoji") },
+				...MODE_NAMES.map((mode) => ({ title: MODES[mode].title, fn: () => toggle(mode) })),
 				{ title: "-" },
 				{
 					title: "Clear Clipboard History…",
-					disabled: clipboard.all().length === 0,
+					disabled: clips.count() === 0,
 					fn: () =>
 						hs.ui
 							.dialog("Clear clipboard history?")
-							.informativeText(`This deletes ${clipboard.all().length} saved clips. What is on the clipboard now stays.`)
+							.informativeText(`This deletes ${clips.count()} saved clips. What is on the clipboard now stays.`)
 							.style("warning")
 							.buttons(["Clear", "Cancel"])
 							.onButton((button) => {
-								if (button === 0) clipboard.clear();
+								if (button === 0) clips.clear();
 							})
 							.show(),
 				},
@@ -398,11 +236,6 @@ export default {
 					},
 				},
 			],
-			actions: {
-				open: () => toggle("all"),
-				clipboard: () => toggle("clipboard"),
-				emoji: () => toggle("emoji"),
-			},
 		};
 	},
 } satisfies ModuleDefinition;

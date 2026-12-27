@@ -1,44 +1,17 @@
 // Nothing's earbud protocol: small framed commands over one BLE service. Kept free of `hs` so it can be
-// tested with Node.
+// tested outside Hammerspoon.
 //
 // Frame: 55 60 01, command (2), payload length (2), sequence, payload, CRC-16 (2). Numbers are little-endian.
 // A reply has the command's top bit cleared.
 
-export const COMMANDS = {
-	battery: 0xc007,
-	noiseQuery: 0xc01e,
-	noiseSet: 0xf00f,
-	equaliserQuery: 0xc01f,
-	equaliserSet: 0xf010,
-	bassQuery: 0xc04e,
-	bassSet: 0xf051,
-};
 const HEADER = [0x55, 0x60, 0x01];
 const HEADER_LENGTH = 8;
 
-export const NOISE_MODES = [
-	{ value: 1, title: "Noise Cancelling, Strong" },
-	{ value: 2, title: "Noise Cancelling, Medium" },
-	{ value: 3, title: "Noise Cancelling, Weak" },
-	{ value: 4, title: "Noise Cancelling, Smart" },
-	{ value: 8, title: "Noise Cancelling, Smart 2" },
-	{ value: 6, title: "Comfortable" },
-	{ value: 7, title: "Transparency" },
-	{ value: 5, title: "Off" },
-];
-export const EQUALISERS = [
-	{ value: 0, title: "Balanced" },
-	{ value: 1, title: "More Voice" },
-	{ value: 2, title: "More Treble" },
-	{ value: 3, title: "More Bass" },
-	{ value: 4, title: "Dirac" },
-	{ value: 5, title: "Custom" },
-];
 const BATTERY_NAMES: Record<number, string> = { 2: "Left", 3: "Right", 4: "Case" };
 
 export type Battery = { name: string; level: number; charging: boolean };
 
-export function crc16(bytes: ArrayLike<number>) {
+function crc16(bytes: ArrayLike<number>) {
 	let crc = 0xffff;
 	for (const byte of Array.from(bytes)) {
 		crc ^= byte;

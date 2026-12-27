@@ -38,11 +38,11 @@ export default {
 	symbol: "network",
 	description: "Local TCP listeners and the processes behind them",
 	enabledByDefault: true,
-	create(context) {
+	start(context) {
 		let listeners: Listener[] = [];
 		let failure: string | null = null;
 
-		const allInterfaces = () => context.get("showAllInterfaces", false);
+		const allInterfaces = context.setting("showAllInterfaces", false);
 
 		async function scan() {
 			const args = ["-nP", "-iTCP", "-sTCP:LISTEN", "+c0", "-F", "pcn"];
@@ -50,7 +50,7 @@ export default {
 				const { stdout } = await hs.task.runAsync("/usr/sbin/lsof", args, {
 					timeout: 5,
 				});
-				listeners = parseListeners(stdout, { allInterfaces: allInterfaces() });
+				listeners = parseListeners(stdout, { allInterfaces: allInterfaces.value });
 				failure = null;
 			} catch (error) {
 				// lsof also exits 1 when nothing is listening.
@@ -102,8 +102,6 @@ export default {
 		});
 
 		return {
-			start() {},
-			stop() {},
 			prepareMenu: scan,
 			status: () => (failure ? "scan failed" : `${listeners.length} open`),
 			menu: () => [
@@ -118,8 +116,10 @@ export default {
 				},
 				{
 					title: "Show All Interfaces",
-					checked: allInterfaces(),
-					fn: () => context.set("showAllInterfaces", !allInterfaces()),
+					checked: allInterfaces.value,
+					fn: () => {
+						allInterfaces.value = !allInterfaces.value;
+					},
 				},
 			],
 		};

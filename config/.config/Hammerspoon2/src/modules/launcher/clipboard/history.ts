@@ -1,6 +1,7 @@
 // Clipboard history. The index is a private JSON file; images are files beside it, named by their hash.
 
-import { STATE_DIR, basename, ensurePrivateDir, readBytes, readJSON, writeJSON } from "../../lib/files.ts";
+import type { ModuleContext } from "../../../types.ts";
+import { STATE_DIR, basename, ensurePrivateDir, readBytes, readJSON, writeJSON } from "../../../lib/files.ts";
 
 const INDEX = `${STATE_DIR}/clipboard/history.json`;
 const IMAGE_DIR = `${STATE_DIR}/clipboard/images`;
@@ -28,6 +29,7 @@ const PRIVATE_APPS = [
 export type Clip = {
 	type: "text" | "image" | "files";
 	text: string;
+	/** Seconds, with a fraction, because rows are told apart by it */
 	createdAt: number;
 	source?: string;
 	sourceBundleId?: string;
@@ -94,12 +96,16 @@ function readContent(): Omit<Clip, "createdAt"> | null {
 	return { type: "text", text };
 }
 
-export function createClipboard({ log, onChange }: { log: (message: string) => void; onChange: () => void }) {
-	let clips: Clip[] = [];
-	/** The last clipboard change that was dealt with */
-	let handled = -1;
+/** @param onChange Called after each change to the history */
+export function createHistory(context: ModuleContext, onChange: () => void) {
+	ensurePrivateDir(`${STATE_DIR}/clipboard`);
+	ensurePrivateDir(IMAGE_DIR);
+	const saved = readJSON(INDEX);
+	let clips: Clip[] = Array.isArray(saved)
+		? saved.filter((clip) => clip.type !== "image" || hs.fs.isFile(imagePath(clip) ?? ""))
+		: [];
+	let handled = hs.pasteboard.changeCount;
 	let reading = false;
-	let stopped = true;
 
 	function save() {
 		clips = clips.slice(0, MAX_ITEMS);
@@ -123,13 +129,13 @@ export function createClipboard({ log, onChange }: { log: (message: string) => v
 		for (;;) {
 			const clip = clips.find((candidate) => candidate.type === "image" && candidate.imageText === undefined);
 			const path = clip && imagePath(clip);
-			if (stopped || !clip || !path) break;
+			if (!context.isActive() || !clip || !path) break;
 			const text = await hs.ocr.recognizeText(path).then(
 				(result) => result.text,
 				() => "",
 			);
 			clip.imageText = text.slice(0, MAX_IMAGE_TEXT);
-			if (!stopped) save();
+			if (context.isActive()) save();
 		}
 		reading = false;
 	}
@@ -147,7 +153,7 @@ export function createClipboard({ log, onChange }: { log: (message: string) => v
 			const clip: Clip = {
 				...content,
 				...source,
-				createdAt: Math.floor(Date.now() / 1000),
+				createdAt: Date.now() / 1000,
 			};
 			const previous = clips.find((other) => sameContent(other, clip));
 			if (previous?.imageText !== undefined) clip.imageText = previous.imageText;
@@ -155,30 +161,18 @@ export function createClipboard({ log, onChange }: { log: (message: string) => v
 			save();
 			readImageText();
 		} catch (error) {
-			log(`Could not record the clipboard: ${error}`);
+			context.log(`Could not record the clipboard: ${error}`);
 		}
 	}
 
+	hs.pasteboard.watcherInterval = POLL_SECONDS;
+	context.listen(hs.pasteboard, "change", changed);
+	readImageText();
+
 	return {
-		start() {
-			ensurePrivateDir(`${STATE_DIR}/clipboard`);
-			ensurePrivateDir(IMAGE_DIR);
-			const saved = readJSON(INDEX);
-			clips = Array.isArray(saved) ? saved.filter((clip) => clip.type !== "image" || hs.fs.isFile(imagePath(clip) ?? "")) : [];
-			stopped = false;
-			handled = hs.pasteboard.changeCount;
-			hs.pasteboard.watcherInterval = POLL_SECONDS;
-			hs.pasteboard.on("change", changed);
-			readImageText();
-		},
-		stop() {
-			stopped = true;
-			hs.pasteboard.off("change", changed);
-		},
 		/** Records what was just copied, without waiting for the next poll. */
 		check: changed,
 		all: () => clips,
-		/** Puts a clip back on the clipboard. */
 		write(clip: Clip) {
 			const path = imagePath(clip);
 			const bytes = path ? readBytes(path) : null;

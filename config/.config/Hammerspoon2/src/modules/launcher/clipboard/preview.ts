@@ -1,8 +1,15 @@
 // Shows the selected clip beside the launcher.
 
-import { readBytes } from "../../lib/files.ts";
-import { imagePath, type Clip } from "./clipboard.ts";
+import { readBytes } from "../../../lib/files.ts";
+import type { Lifetime } from "../../../lib/lifetime.ts";
+import { screenFrame } from "../../../lib/macos.ts";
+import { imagePath, type Clip } from "./history.ts";
 
+const WIDTH = 440;
+const HEIGHT = 525;
+const GAP = 10;
+/** How much space it takes beside the launcher */
+export const PREVIEW_SPACE = GAP + WIDTH;
 const UPDATE_SECONDS = 0.06; // skips clips passed over while an arrow key is held
 const MAX_INLINE_IMAGE = 3 * 1024 * 1024;
 const MAX_IMAGE_SIDE = 1400;
@@ -77,9 +84,17 @@ function content(clip: Clip) {
 	};
 }
 
-export function createPreview() {
+function frameBeside(launcher: HSRect) {
+	const screen = screenFrame();
+	const x = launcher.x + launcher.w + GAP;
+	const width = Math.min(WIDTH, screen.x + screen.w - x - GAP);
+	const height = Math.min(HEIGHT, screen.y + screen.h - launcher.y - GAP);
+	return new HSRect(x, launcher.y, width, height);
+}
+
+export function createPreview(lifetime: Lifetime) {
 	let panel: { window: HSUIWindow; page: UIWebView } | null = null;
-	let timer: HSTimer | null = null;
+	const timer = lifetime.timer();
 	let loaded = false;
 	let visible = false;
 	let waiting: string | null = null;
@@ -107,15 +122,21 @@ export function createPreview() {
 	}
 
 	function hide() {
-		timer?.stop();
+		timer.stop();
 		if (visible) panel?.window.hide();
 		visible = false;
 	}
 
+	lifetime.onEnd(() => {
+		hide();
+		panel?.window.destroy();
+		panel = null;
+	});
+
 	return {
-		show(clip: Clip, frame: HSRect) {
-			timer?.stop();
-			timer = hs.timer.doAfter(UPDATE_SECONDS, () => {
+		show(clip: Clip, launcher: HSRect) {
+			timer.after(UPDATE_SECONDS, () => {
+				const frame = frameBeside(launcher);
 				panel ??= open(frame);
 				const script = `render(${JSON.stringify(content(clip))})`;
 				if (loaded) panel.page.execJS(script);
@@ -126,11 +147,5 @@ export function createPreview() {
 			});
 		},
 		hide,
-		destroy() {
-			hide();
-			panel?.window.destroy();
-			panel = null;
-			loaded = false;
-		},
 	};
 }

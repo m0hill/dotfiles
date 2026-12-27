@@ -1,6 +1,8 @@
 // Finds files by name with fd, as the user types.
 
+import type { ModuleContext } from "../../types.ts";
 import { HOME, basename, expand } from "../../lib/files.ts";
+import { pathRow, type Icons, type Item } from "./item.ts";
 
 const FD_PATHS = ["/opt/homebrew/bin/fd", "/usr/local/bin/fd", "~/.local/bin/fd", "~/.cargo/bin/fd"];
 const ROOTS = ["~/Desktop", "~/Documents", "~/Downloads", "~/dev", "~/Developer", "~/Projects", "~/Workspace", "~/Work"];
@@ -25,18 +27,18 @@ const TIMEOUT_SECONDS = 2;
 const MAX_DEPTH = 8;
 const MAX_RESULTS = 20;
 
-export type FoundFile = { title: string; path: string };
-
-export function createFileSearch(onResults: () => void) {
+/** @param onResults Called as files are found */
+export function createFiles(context: ModuleContext, icons: Icons, onResults: () => void) {
 	const fd = FD_PATHS.map(expand).find((path) => hs.fs.exists(path));
-	let results: FoundFile[] = [];
-	let debounce: HSTimer | null = null;
-	let timeout: HSTimer | null = null;
+	if (!fd) context.log("fd is not installed, so files can't be searched");
+	const debounce = context.timer();
+	const timeout = context.timer();
+	let paths: string[] = [];
 	let running: HSTask | null = null;
 
 	function cancel() {
-		debounce?.stop();
-		timeout?.stop();
+		debounce.stop();
+		timeout.stop();
 		const task = running;
 		running = null; // its output is ignored from here on
 		task?.terminate();
@@ -57,13 +59,10 @@ export function createFileSearch(onResults: () => void) {
 		/** Shows what has been found so far. A full search can take 0.4 seconds, but matches turn up sooner. */
 		function publish() {
 			// The last line may still be incomplete.
-			results = output
+			paths = output
 				.split("\n")
 				.slice(0, -1)
-				.map((path) => ({
-					title: basename(path),
-					path: path.replace(/\/$/, ""),
-				}));
+				.map((path) => path.replace(/\/$/, ""));
 			onResults();
 		}
 		const task = hs.task.create(
@@ -72,7 +71,7 @@ export function createFileSearch(onResults: () => void) {
 			() => {
 				if (running !== task) return;
 				running = null;
-				timeout?.stop();
+				timeout.stop();
 				publish();
 			},
 			null,
@@ -85,21 +84,28 @@ export function createFileSearch(onResults: () => void) {
 		running = task;
 		task.start();
 		// Whatever was found by then is still shown.
-		timeout = hs.timer.doAfter(TIMEOUT_SECONDS, () => task.terminate());
+		timeout.after(TIMEOUT_SECONDS, () => task.terminate());
 	}
 
+	function clear() {
+		cancel();
+		paths = [];
+	}
+
+	context.onEnd(cancel);
+
 	return {
-		available: fd !== undefined,
-		results: () => results,
+		items: () =>
+			paths.map((path): Item => {
+				const title = basename(path);
+				return { title, row: () => pathRow(title, path, icons) };
+			}),
 		search(query: string) {
-			cancel();
 			const trimmed = query.trim();
-			if (trimmed.length < MIN_QUERY) results = [];
-			else debounce = hs.timer.doAfter(DEBOUNCE_SECONDS, () => start(trimmed));
-		},
-		clear() {
+			if (trimmed.length < MIN_QUERY) return clear();
 			cancel();
-			results = [];
+			debounce.after(DEBOUNCE_SECONDS, () => start(trimmed));
 		},
+		clear,
 	};
 }

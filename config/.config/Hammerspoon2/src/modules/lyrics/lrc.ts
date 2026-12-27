@@ -1,4 +1,4 @@
-// Timed lyrics in the LRC format. Kept free of `hs` so it can be tested with Node.
+// Timed lyrics in the LRC format. Kept free of `hs` so it can be tested outside Hammerspoon.
 
 export type Line = { time: number; text: string };
 

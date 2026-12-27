@@ -1,4 +1,4 @@
-// Search ranking. Kept free of `hs` so it can be tested with Node.
+// Search ranking. Kept free of `hs` so it can be tested outside Hammerspoon.
 
 /** `hidden` is matched like the title but always ranks below it, such as text found in an image. */
 export type Searchable = {

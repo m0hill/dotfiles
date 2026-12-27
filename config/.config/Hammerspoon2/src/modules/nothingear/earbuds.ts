@@ -10,7 +10,7 @@ const NOTIFY = "CA235943-1810-45E6-8326-FC8CA3BC45CE";
 const SCAN_SECONDS = 6;
 const REPLY_SECONDS = 4;
 
-export type Request = (command: number, payload?: number[]) => Promise<Uint8Array>;
+type Request = (command: number, payload?: number[]) => Promise<Uint8Array>;
 
 function isEarbuds(peripheral: HSBluetoothPeripheral) {
 	const { advertisement } = peripheral;
@@ -36,18 +36,18 @@ async function scanForEarbuds(): Promise<HSBluetoothPeripheral | null> {
 }
 
 export function createEarbuds(context: ModuleContext) {
+	const lastPeripheral = context.setting("peripheral", "");
 	let queue: Promise<unknown> = Promise.resolve();
 
 	async function open(peripheral: HSBluetoothPeripheral) {
 		await peripheral.connect();
-		context.set("peripheral", peripheral.identifier);
+		lastPeripheral.value = peripheral.identifier;
 		return peripheral;
 	}
 
 	async function connect() {
 		// Looking up the last earbuds is much faster than scanning, but only works once Bluetooth is running here.
-		const identifier = context.get("peripheral", "");
-		const known = identifier ? hs.bluetooth.peripheral(identifier) : null;
+		const known = lastPeripheral.value ? hs.bluetooth.peripheral(lastPeripheral.value) : null;
 		if (known) {
 			const opened = await open(known).catch(() => null);
 			if (opened) return opened;
