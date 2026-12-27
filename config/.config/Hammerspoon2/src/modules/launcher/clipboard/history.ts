@@ -1,7 +1,8 @@
 // Clipboard history. The index is a private JSON file; images are files beside it, named by their hash.
 
+import * as v from "valibot"
+
 import type { ModuleContext } from "../../../types.ts"
-import { isArray, isArrayOf, isNumber, isOneOf, isOptional, isShape, isString, type Check } from "../../../lib/check.ts"
 import { STATE_DIR, basename, ensurePrivateDir, readBytes, readJSON, writeJSON } from "../../../lib/files.ts"
 
 const INDEX = `${STATE_DIR}/clipboard/history.json`
@@ -27,34 +28,21 @@ const PRIVATE_APPS = [
   "org.keepassxc.keepassxc",
 ]
 
-export type Clip = {
-  type: "text" | "image" | "files"
-  text: string
+const ClipSchema = v.object({
+  type: v.picklist(["text", "image", "files"]),
+  text: v.string(),
   /** Seconds, with a fraction, because rows are told apart by it */
-  createdAt: number
-  source?: string
-  sourceBundleId?: string
-  paths?: string[]
-  imageFile?: string
-  imageBytes?: number
-  width?: number
-  height?: number
-  imageText?: string
-}
-
-const isClip: Check<Clip> = isShape({
-  type: isOneOf("text", "image", "files"),
-  text: isString,
-  createdAt: isNumber,
-  source: isOptional(isString),
-  sourceBundleId: isOptional(isString),
-  paths: isOptional(isArrayOf(isString)),
-  imageFile: isOptional(isString),
-  imageBytes: isOptional(isNumber),
-  width: isOptional(isNumber),
-  height: isOptional(isNumber),
-  imageText: isOptional(isString),
+  createdAt: v.number(),
+  source: v.optional(v.string()),
+  sourceBundleId: v.optional(v.string()),
+  paths: v.optional(v.array(v.string())),
+  imageFile: v.optional(v.string()),
+  imageBytes: v.optional(v.number()),
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+  imageText: v.optional(v.string()),
 })
+export type Clip = v.InferOutput<typeof ClipSchema>
 
 export const imagePath = (clip: Clip) =>
   clip.imageFile && IMAGE_FILE.test(clip.imageFile) ? `${IMAGE_DIR}/${clip.imageFile}` : null
@@ -116,8 +104,10 @@ export function createHistory(context: ModuleContext, onChange: () => void) {
   ensurePrivateDir(`${STATE_DIR}/clipboard`)
   ensurePrivateDir(IMAGE_DIR)
   const saved = readJSON(INDEX)
-  let clips: Clip[] = isArray(saved)
-    ? saved.filter(isClip).filter((clip) => clip.type !== "image" || hs.fs.isFile(imagePath(clip) ?? ""))
+  let clips: Clip[] = v.is(v.array(v.unknown()), saved)
+    ? saved
+        .filter((clip) => v.is(ClipSchema, clip))
+        .filter((clip) => clip.type !== "image" || hs.fs.isFile(imagePath(clip) ?? ""))
     : []
   let handled = hs.pasteboard.changeCount
   let reading = false

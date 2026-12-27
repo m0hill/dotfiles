@@ -1,13 +1,14 @@
 // Lists local TCP listeners, scanned each time the menu opens.
 
+import * as v from "valibot"
+
 import type { ModuleDefinition } from "../../types.ts"
-import { isBoolean, isNumber, isShape, isString } from "../../lib/check.ts"
 import { hud } from "../../lib/hud.ts"
 import { notifyError } from "../../lib/notify.ts"
 import { parseListeners, type Listener } from "./lsof.ts"
 
 /** What `runAsync` throws when a program ran but failed */
-const isExitError = isShape({ exitCode: isNumber, stderr: isString })
+const ExitErrorSchema = v.object({ exitCode: v.number(), stderr: v.string() })
 
 const urlOf = (listener: Listener) => `http://${listener.host}:${listener.port}`
 
@@ -20,7 +21,7 @@ async function stop(listener: Listener) {
     await hs.task.runAsync("/bin/kill", ["-TERM", listener.pid], { timeout: 5 })
     hud.success(`Asked ${listener.process} to quit`, `Port ${listener.port}`)
   } catch (error) {
-    const stderr = isExitError(error) ? error.stderr.trim() : ""
+    const stderr = v.is(ExitErrorSchema, error) ? error.stderr.trim() : ""
     notifyError(`Could not stop ${listener.process}`, stderr || error)
   }
 }
@@ -47,7 +48,7 @@ export default {
     let listeners: Listener[] = []
     let failure: string | null = null
 
-    const allInterfaces = context.setting("showAllInterfaces", false, isBoolean)
+    const allInterfaces = context.setting("showAllInterfaces", false, v.boolean())
 
     async function scan() {
       const args = ["-nP", "-iTCP", "-sTCP:LISTEN", "+c0", "-F", "pcn"]
@@ -59,7 +60,7 @@ export default {
         failure = null
       } catch (error) {
         // lsof also exits 1 when nothing is listening.
-        const foundNothing = isExitError(error) && error.exitCode === 1 && error.stderr === ""
+        const foundNothing = v.is(ExitErrorSchema, error) && error.exitCode === 1 && error.stderr === ""
         listeners = []
         failure = foundNothing ? null : String(error)
       }

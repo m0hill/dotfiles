@@ -6,7 +6,7 @@ controlled from the wand icon in the menu bar: turn modules on and off, change s
 ## Setup
 
 1. `brew bundle` installs Hammerspoon 2, and mise installs Bun, which compiles, checks, formats and tests the config. File search also needs `fd`.
-2. Stow the `config` package, then open Hammerspoon 2.
+2. Stow the `config` package, run `bun install` in this folder, then open Hammerspoon 2.
 3. Grant Accessibility access. Modules that need it start as soon as it is granted.
 4. macOS asks for Notifications, Bluetooth and control of Spotify when they are first used.
 5. In Keyboard settings, set "Press 🌐 key to" to Do Nothing, or macOS handles Globe taps too.
@@ -43,10 +43,9 @@ Clipboard history leaves out password managers and anything an app marks as priv
 
 Edit a file and reload; there is no separate compile step. If the source has a syntax error, the last version that compiled keeps
 running and an alert says so. Compiling doesn't check types, so run the checks too. They all come with
-Bun; `bun install` only adds its types, for `tests/` and `tools/`. `bunfig.toml` holds the lint and format settings:
+Bun; `bunfig.toml` holds the lint and format settings:
 
 ```sh
-bun install
 bun fmt
 bun lint
 bun check

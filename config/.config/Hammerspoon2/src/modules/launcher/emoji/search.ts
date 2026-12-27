@@ -1,8 +1,9 @@
 // Emoji search by meaning: every emoji has a list of related words, so "deploy" finds a rocket and "lol" a laughing
 // face. Kept free of `hs` so it can be tested outside Hammerspoon.
 
+import * as v from "valibot"
+
 import type { Usage } from "../usage.ts"
-import { isArrayOf, isString } from "../../../lib/check.ts"
 import data from "./data.json" with { type: "json" }
 
 export type Emoji = { emoji: string; name: string; words: string[] }
@@ -94,16 +95,13 @@ function terms(emoji: string, name: string, shared: string[], others: string[]) 
   return all
 }
 
-type Entry = [emoji: string, name: string, shared: string[], others: string[]]
-
-const isWords = isArrayOf(isString)
-const isEntry = (row: unknown): row is Entry =>
-  Array.isArray(row) && isString(row[0]) && isString(row[1]) && isWords(row[2]) && isWords(row[3])
+/** Emoji, name, the words both lists have, and the rest */
+const DataSchema = v.array(v.tuple([v.string(), v.string(), v.array(v.string()), v.array(v.string())]))
 
 let index: Indexed[] | null = null
 
 const emojis = () =>
-  (index ??= data.filter(isEntry).map(([emoji, name, shared, others]) => ({
+  (index ??= v.parse(DataSchema, data).map(([emoji, name, shared, others]) => ({
     emoji,
     name,
     words: [...shared, ...others],

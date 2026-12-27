@@ -1,15 +1,20 @@
 // Synced lyrics for the song playing in Spotify, in an overlay that can be dragged anywhere.
 
+import * as v from "valibot"
+
 import type { ModuleDefinition } from "../../types.ts"
-import { isArray, isBoolean, isNumber, isRecord, isShape, isString } from "../../lib/check.ts"
 import { screenFrame } from "../../lib/macos.ts"
 import { messageOf } from "../../lib/notify.ts"
 import { isSpotifyRunning, tellSpotify } from "../../lib/spotify.ts"
 import { lineAt, parseLRC, type Line } from "./lrc.ts"
 
-type Frame = { x: number; y: number; w: number; h: number }
+const FrameSchema = v.object({ x: v.number(), y: v.number(), w: v.number(), h: v.number() })
+type Frame = v.InferOutput<typeof FrameSchema>
 
-const isFrame = isShape({ x: isNumber, y: isNumber, w: isNumber, h: isNumber })
+const LyricsSchema = v.object({ syncedLyrics: v.string() })
+
+/** Name, artist, state and position, as TRACK_SCRIPT returns them */
+const PlayingSchema = v.tuple([v.pipe(v.string(), v.nonEmpty()), v.string(), v.string(), v.number()])
 
 type Track = {
   name: string
@@ -49,9 +54,9 @@ export default {
     let endDrag = () => {}
     const lineTimer = context.timer()
     const resyncTimer = context.timer()
-    const visible = context.setting("visible", true, isBoolean)
-    const scale = context.setting("scale", 1, isNumber)
-    const savedFrame = context.setting<Frame | null>("frame", null, isFrame)
+    const visible = context.setting("visible", true, v.boolean())
+    const scale = context.setting("scale", 1, v.number())
+    const savedFrame = context.setting<Frame | null>("frame", null, FrameSchema)
 
     function frame(): Frame {
       const saved = savedFrame.value
@@ -190,7 +195,7 @@ export default {
       if (song !== key) return
       if (response.status === 200) {
         const found: unknown = JSON.parse(response.body)
-        lines = parseLRC(isRecord(found) && isString(found.syncedLyrics) ? found.syncedLyrics : null)
+        lines = parseLRC(v.is(LyricsSchema, found) ? found.syncedLyrics : null)
         message = lines.length > 0 ? "" : "No synced lyrics for this song"
       } else {
         message = response.status === 404 ? "No lyrics for this song" : "Lyrics are unavailable"
@@ -207,21 +212,16 @@ export default {
     }
 
     async function update() {
-      const answer = isSpotifyRunning() ? await tellSpotify(TRACK_SCRIPT) : []
+      const answer = isSpotifyRunning() ? await tellSpotify(TRACK_SCRIPT) : null
       if (!context.isActive()) return
-      if (!isArray(answer)) throw new Error("Spotify did not say what is playing")
-      const [name, artist, playerState, position] = answer
-      track =
-        isString(name) && name !== "" && isString(artist) && isNumber(position)
-          ? {
-              name,
-              artist,
-              playing: playerState === "playing",
-              position,
-              at: hs.timer.secondsSinceEpoch(),
-            }
-          : null
-      const next = track ? `${name}\n${artist}` : null
+      // Not a track when nothing is playing
+      if (v.is(PlayingSchema, answer)) {
+        const [name, artist, state, position] = answer
+        track = { name, artist, playing: state === "playing", position, at: hs.timer.secondsSinceEpoch() }
+      } else {
+        track = null
+      }
+      const next = track ? `${track.name}\n${track.artist}` : null
       if (track && next !== song) {
         song = next
         loadLyrics(track).catch((error: unknown) => {

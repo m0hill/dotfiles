@@ -1,7 +1,7 @@
 // Rebuilds src/modules/launcher/emoji/data.json from two MIT-licensed lists of search words: emojibase-data and
 // emojilib. Run it with `bun tools/update-emoji.ts` when macOS gains new emoji, after raising NEWEST_VERSION.
 
-import { isArrayOf, isNumber, isOptional, isRecordOf, isShape, isString, type Check } from "../src/lib/check.ts"
+import * as v from "valibot"
 
 const EMOJIBASE = "https://cdn.jsdelivr.net/npm/emojibase-data@18.0.0/en/data.json"
 const EMOJILIB = "https://cdn.jsdelivr.net/npm/emojilib@4.0.3/dist/emoji-en-US.json"
@@ -9,30 +9,26 @@ const EMOJILIB = "https://cdn.jsdelivr.net/npm/emojilib@4.0.3/dist/emoji-en-US.j
 const NEWEST_VERSION = 17
 const COMPONENTS = 2 // the group for skin tones and hair, which aren't used alone
 
-type Entry = { emoji: string; label: string; tags?: string[]; group?: number; version: number; emoticon?: string | string[] }
-
-const isWords = isArrayOf(isString)
-const isEntry: Check<Entry> = isShape({
-  emoji: isString,
-  label: isString,
-  tags: isOptional(isWords),
-  group: isOptional(isNumber),
-  version: isNumber,
-  emoticon: isOptional((value): value is string | string[] => isString(value) || isWords(value)),
+const WordsSchema = v.array(v.string())
+const EntrySchema = v.object({
+  emoji: v.string(),
+  label: v.string(),
+  tags: v.optional(WordsSchema),
+  group: v.optional(v.number()),
+  version: v.number(),
+  emoticon: v.optional(v.union([v.string(), WordsSchema])),
 })
 
-async function load<T>(url: string, check: Check<T>) {
+async function load<T>(url: string, schema: v.GenericSchema<T>) {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`${url} answered ${response.status}`)
-  const list: unknown = await response.json()
-  if (!check(list)) throw new Error(`${url} has changed its format`)
-  return list
+  return v.parse(schema, await response.json())
 }
 const plain = (emoji: string) => emoji.replaceAll("\uFE0F", "")
 const words = (list: string[]) =>
   new Set(list.map((word) => word.toLowerCase().replaceAll("’", "'").replace(/[_-]+/g, " ").trim()).filter(Boolean))
 
-const [base, lib] = await Promise.all([load(EMOJIBASE, isArrayOf(isEntry)), load(EMOJILIB, isRecordOf(isWords))])
+const [base, lib] = await Promise.all([load(EMOJIBASE, v.array(EntrySchema)), load(EMOJILIB, v.record(v.string(), WordsSchema))])
 const libWords = new Map(Object.entries(lib).map(([emoji, list]) => [plain(emoji), list]))
 
 const rows = base

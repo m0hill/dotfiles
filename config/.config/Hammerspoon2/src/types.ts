@@ -1,6 +1,7 @@
 // What a module is made of. See AGENTS.md for how the parts are used.
 
-import type { Check } from "./lib/check.ts"
+import type { GenericSchema } from "valibot"
+
 import type { Lifetime } from "./lib/lifetime.ts"
 
 export type ModuleDefinition = {
@@ -27,8 +28,8 @@ export type ModuleMenu = {
 
 /** Also the module's lifetime, which ends when the module is turned off. */
 export type ModuleContext = Lifetime & {
-  /** @param check Tells whether a saved value can be used. If it can't, the fallback is. */
-  setting<T>(key: string, fallback: T, check: Check<T>): Setting<T>
+  /** @param schema What a saved value has to be. The fallback is used if it isn't. */
+  setting<T>(key: string, fallback: T, schema: GenericSchema<T>): Setting<T>
   /** A keyboard shortcut that can be changed from the menu */
   shortcut(spec: ShortcutSpec, action: () => void): void
   log(message: string): void

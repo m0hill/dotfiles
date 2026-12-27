@@ -1,7 +1,8 @@
 // Option + volume keys change Spotify's own volume.
 
+import * as v from "valibot"
+
 import type { ModuleDefinition } from "../types.ts"
-import { isNumber } from "../lib/check.ts"
 import { hud } from "../lib/hud.ts"
 import { notifyError } from "../lib/notify.ts"
 import { isSpotifyRunning, tellSpotify } from "../lib/spotify.ts"
@@ -38,7 +39,7 @@ export default {
           const delta = pending
           pending = 0
           const volume = await tellSpotify(volumeScript(delta))
-          if (!isNumber(volume)) throw new Error("Spotify did not say what its volume is")
+          if (!v.is(v.number(), volume)) throw new Error("Spotify did not say what its volume is")
           hud.show({
             title: `Spotify  ${volume}%`,
             symbol: volume === 0 ? "speaker.slash.fill" : volume < 50 ? "speaker.wave.1.fill" : "speaker.wave.3.fill",

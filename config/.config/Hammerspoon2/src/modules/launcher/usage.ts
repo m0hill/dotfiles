@@ -1,16 +1,16 @@
 // Counts how often things are chosen, so the most used can come first.
 
+import * as v from "valibot"
+
 import type { ModuleContext } from "../../types.ts"
-import { isNumber, isRecordOf, isShape, type Check } from "../../lib/check.ts"
 
 const MAX_ENTRIES = 200
 
-export type Usage = Record<string, { count: number; lastUsed: number }>
-
-const isUsage: Check<Usage> = isRecordOf(isShape({ count: isNumber, lastUsed: isNumber }))
+const UsageSchema = v.record(v.string(), v.object({ count: v.number(), lastUsed: v.number() }))
+export type Usage = v.InferOutput<typeof UsageSchema>
 
 export function createUsage(context: ModuleContext, key: string) {
-  const saved = context.setting(key, {}, isUsage)
+  const saved = context.setting(key, {}, UsageSchema)
   return {
     counts: () => saved.value,
     record(id: string) {

@@ -1,7 +1,8 @@
 // Runs scripts from the menu, one at a time.
 
+import * as v from "valibot"
+
 import type { ModuleDefinition } from "../types.ts"
-import { isArrayOf, isShape, isString } from "../lib/check.ts"
 import { HOME, abbreviate, basename, expand } from "../lib/files.ts"
 import { hud } from "../lib/hud.ts"
 import { showInFinder } from "../lib/macos.ts"
@@ -10,9 +11,8 @@ import { notify, notifyError } from "../lib/notify.ts"
 // Hammerspoon starts with macOS's minimal PATH, so include the usual tool locations.
 const PATH = [`${HOME}/.local/share/mise/shims`, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(":")
 
-type Script = { name: string; path: string }
-
-const isScript = isShape({ name: isString, path: isString })
+const ScriptSchema = v.object({ name: v.string(), path: v.string() })
+type Script = v.InferOutput<typeof ScriptSchema>
 
 const DEFAULT_SCRIPTS: Script[] = [{ name: "Paper", path: "~/projects/paper/paper.sh" }]
 
@@ -26,7 +26,7 @@ export default {
     let current: { script: Script; task: HSTask; cancelled: boolean } | null = null
     const lastResults: Map<string, string> = new Map()
 
-    const scripts = context.setting("scripts", DEFAULT_SCRIPTS, isArrayOf(isScript))
+    const scripts = context.setting("scripts", DEFAULT_SCRIPTS, v.array(ScriptSchema))
 
     function run(script: Script) {
       if (current) return
